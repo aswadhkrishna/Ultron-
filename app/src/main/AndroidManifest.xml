@@ -106,6 +106,12 @@
             android:foregroundServiceType="dataSync" />
 
         <service
+            android:name=".service.LocalAgentService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".service.LocalServerForegroundService"
             android:enabled="true"
             android:exported="false"
@@ -286,6 +292,16 @@
 
         <activity
             android:name=".ui.settings.SettingsActivity"
+            android:theme="@style/Theme.Mobilerun"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.settings.AIProvidersActivity"
+            android:theme="@style/Theme.Mobilerun"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.LocalAgentActivity"
             android:theme="@style/Theme.Mobilerun"
             android:exported="false" />
 

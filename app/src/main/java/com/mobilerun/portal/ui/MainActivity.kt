@@ -6,6 +6,8 @@ import com.mobilerun.portal.service.performExplicitReverseConnectionDisconnect
 import com.mobilerun.portal.state.ConnectionState
 import com.mobilerun.portal.state.ConnectionStateManager
 import com.mobilerun.portal.service.ReverseConnectionService
+import com.mobilerun.portal.service.LocalAgentService
+import com.mobilerun.portal.ai.LocalAgentExecutionPolicy
 import com.mobilerun.portal.input.MobilerunKeyboardIME
 import android.view.inputmethod.InputMethodManager
 
@@ -192,6 +194,13 @@ class MainActivity : AppCompatActivity(), ConfigManager.ConfigChangeListener {
         binding.settingsButton.setOnClickListener {
             val intent = Intent(this, SettingsActivity::class.java)
             startActivity(intent)
+        }
+
+        binding.btnLocalAgentStandard.setOnClickListener {
+            startActivity(Intent(this, LocalAgentActivity::class.java))
+        }
+        binding.btnLocalAgentProduction.setOnClickListener {
+            startActivity(Intent(this, LocalAgentActivity::class.java))
         }
 
         // Set app version
@@ -759,6 +768,13 @@ class MainActivity : AppCompatActivity(), ConfigManager.ConfigChangeListener {
 
     private fun submitTaskPrompt(draft: PortalTaskDraft) {
         val configManager = ConfigManager.getInstance(this)
+        if (!LocalAgentExecutionPolicy.canStartCloud(LocalAgentService.isRunning())) {
+            updateTaskPromptStatus(
+                getString(R.string.local_agent_local_task_busy),
+                TaskPromptCardController.StatusKind.ERROR,
+            )
+            return
+        }
         val authToken = configManager.reverseConnectionToken.trim()
         val restBaseUrl =
             PortalCloudClient.deriveRestBaseUrl(configManager.reverseConnectionUrlOrDefault)

@@ -25,6 +25,7 @@ import com.mobilerun.portal.R
 import com.mobilerun.portal.location.AndroidLocationSource
 import com.mobilerun.portal.api.ApiHandler
 import com.mobilerun.portal.api.ApiResponse
+import com.mobilerun.portal.ai.AIProviderManager
 import com.mobilerun.portal.config.ConfigManager
 import com.mobilerun.portal.databinding.ActivitySettingsBinding
 import com.mobilerun.portal.databinding.DialogLanguagePickerBinding
@@ -186,6 +187,9 @@ class SettingsActivity : AppCompatActivity(), ConfigManager.ConfigChangeListener
         setupLocation()
         setupLanguage()
         setupAutomation()
+        binding.openAiProvidersButton.setOnClickListener {
+            startActivity(Intent(this, AIProvidersActivity::class.java))
+        }
         setupEventFilters()
         setupUpdateSection()
         setupResetButton()
@@ -1027,6 +1031,7 @@ class SettingsActivity : AppCompatActivity(), ConfigManager.ConfigChangeListener
                     startService(serviceIntent)
                     session?.let { DeviceCodeAuthClient().signOut(it) }
 
+                    AIProviderManager(this).clearAll()
                     configManager.resetToDefaults()
                     TriggerRepository.getInstance(this).clearAll()
                     ConnectionStateManager.setState(ConnectionState.DISCONNECTED)
