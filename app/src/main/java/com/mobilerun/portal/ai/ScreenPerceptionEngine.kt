@@ -322,24 +322,26 @@ object ScreenPerceptionParser {
 
     private data class Quad(val first: Int, val second: Int, val third: Int, val fourth: Int)
 
-    private fun parseBounds(raw: Any?): Quad? = when (raw) {
-        is String -> {
-            val match = boundsRegex.find(raw) ?: return null
-            val vals = match.groupValues.drop(1).mapNotNull { it.toIntOrNull() }
-            if (vals.size == 4) Quad(vals[0], vals[1], vals[2], vals[3]) else null
-        }
-        is JSONObject -> {
-            val left = raw.optInt("left", Int.MIN_VALUE)
-            val top = raw.optInt("top", Int.MIN_VALUE)
-            val right = raw.optInt("right", Int.MIN_VALUE)
-            val bottom = raw.optInt("bottom", Int.MIN_VALUE)
-            if (left != Int.MIN_VALUE && top != Int.MIN_VALUE && right != Int.MIN_VALUE && bottom != Int.MIN_VALUE) {
-                Quad(left, top, right, bottom)
-            } else {
-                null
+    private fun parseBounds(raw: Any?): Quad? {
+        return when (raw) {
+            is String -> {
+                val match = boundsRegex.find(raw) ?: return null
+                val vals = match.groupValues.drop(1).mapNotNull { it.toIntOrNull() }
+                if (vals.size == 4) Quad(vals[0], vals[1], vals[2], vals[3]) else null
             }
+            is JSONObject -> {
+                val left = raw.optInt("left", Int.MIN_VALUE)
+                val top = raw.optInt("top", Int.MIN_VALUE)
+                val right = raw.optInt("right", Int.MIN_VALUE)
+                val bottom = raw.optInt("bottom", Int.MIN_VALUE)
+                if (left != Int.MIN_VALUE && top != Int.MIN_VALUE && right != Int.MIN_VALUE && bottom != Int.MIN_VALUE) {
+                    Quad(left, top, right, bottom)
+                } else {
+                    null
+                }
+            }
+            else -> null
         }
-        else -> null
     }
 
     fun computeSignature(context: ScreenContext): String {

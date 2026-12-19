@@ -211,7 +211,7 @@ class LocalAgentDeviceControl(
                 )
                 when (result) {
                     is ApiResponse.Error -> ActionExecutionOutcome(false, deviceError(result.message))
-                    is ApiResponse.Success -> ActionExecutionOutcome(true, result.data)
+                    is ApiResponse.Success -> ActionExecutionOutcome(true, result.data.toString())
                     else -> ActionExecutionOutcome(false, "The device did not confirm text input.")
                 }
             }
@@ -229,7 +229,7 @@ class LocalAgentDeviceControl(
                         )
                         when (result) {
                             is ApiResponse.Error -> ActionExecutionOutcome(false, deviceError(result.message))
-                            is ApiResponse.Success -> ActionExecutionOutcome(true, result.data)
+                            is ApiResponse.Success -> ActionExecutionOutcome(true, result.data.toString())
                             else -> ActionExecutionOutcome(false, "The device did not confirm the key press.")
                         }
                     }
