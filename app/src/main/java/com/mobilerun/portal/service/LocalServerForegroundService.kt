@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.R
 import com.mobilerun.portal.ui.MainActivity
 
@@ -24,7 +25,7 @@ class LocalServerForegroundService : Service() {
         private const val TAG = "LocalServerFgService"
         private const val CHANNEL_ID = "local_server_channel"
         private const val NOTIFICATION_ID = 3003
-        private const val ACTION_STOP = "com.mobilerun.portal.action.LOCAL_SERVER_FOREGROUND_STOP"
+        private val ACTION_STOP = "${BuildConfig.APPLICATION_ID}.action.LOCAL_SERVER_FOREGROUND_STOP"
 
         // Main thread only.
         private var requested = false

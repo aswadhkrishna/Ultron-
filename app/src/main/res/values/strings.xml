@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Mobilerun Portal</string>
+    <string name="app_name">ULTRON</string>
     <string name="local_agent_card_title">Local Agent</string>
     <string name="local_agent_card_description">Run tasks on this device with your configured AI provider. Separate from Mobilerun Cloud Agent.</string>
     <string name="local_agent_open">Choose Local Agent</string>

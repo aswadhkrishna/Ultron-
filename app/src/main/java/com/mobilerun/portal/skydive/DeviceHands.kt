@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
+import com.mobilerun.portal.BuildConfig
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.hypot
 
@@ -227,7 +228,7 @@ internal class DeviceHands(
 
     companion object {
         val BLOCKED = setOf(
-            "com.mobilerun.portal",
+            BuildConfig.APPLICATION_ID,
             "com.android.permissioncontroller", "com.google.android.permissioncontroller",
             "com.android.packageinstaller", "com.google.android.packageinstaller",
         )

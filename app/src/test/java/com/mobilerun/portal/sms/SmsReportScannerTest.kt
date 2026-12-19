@@ -686,7 +686,7 @@ class SmsReportScannerTest {
     }
 
     companion object {
-        private const val PORTAL = "com.mobilerun.portal"
+        private const val PORTAL = "com.ultron.agent"
         private const val NOW = 1_700_000_000_000L
         private const val HOUR = 60L * 60L * 1000L
         private const val DAY = 24 * HOUR

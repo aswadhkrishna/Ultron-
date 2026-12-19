@@ -23,6 +23,7 @@ import android.os.IBinder
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.util.Log
+import com.mobilerun.portal.BuildConfig
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -285,8 +286,8 @@ class UltronCaptureService : Service() {
         private const val JPEG_QUALITY = 72
         private const val MIN_PREVIEW_PUBLISH_MS = 450L
 
-        const val ACTION_START = "com.mobilerun.portal.ultron.CAPTURE_START"
-        const val ACTION_STOP = "com.mobilerun.portal.ultron.CAPTURE_STOP"
+        val ACTION_START = "${BuildConfig.APPLICATION_ID}.ultron.CAPTURE_START"
+        val ACTION_STOP = "${BuildConfig.APPLICATION_ID}.ultron.CAPTURE_STOP"
         const val EXTRA_RESULT_CODE = "ultron_result_code"
         const val EXTRA_RESULT_DATA = "ultron_result_data"
 

@@ -5,11 +5,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.mobilerun.portal.BuildConfig
 
 class TriggerScheduler(context: Context) {
 
     companion object {
-        const val ACTION_TRIGGER_ALARM = "com.mobilerun.portal.triggers.action.TRIGGER_ALARM"
+        val ACTION_TRIGGER_ALARM = "${BuildConfig.APPLICATION_ID}.triggers.action.TRIGGER_ALARM"
         const val EXTRA_RULE_ID = "extra_rule_id"
     }
 

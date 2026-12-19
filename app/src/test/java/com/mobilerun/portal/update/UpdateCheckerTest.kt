@@ -38,22 +38,22 @@ class UpdateCheckerTest {
             {
               "version": "1.2.3",
               "versionCode": 123,
-              "packageName": "com.mobilerun.portal",
-              "apkUrl": "https://github.com/droidrun/mobilerun-portal/releases/download/v1.2.3/com.mobilerun.portal-1.2.3.apk",
+              "packageName": "com.ultron.agent",
+              "apkUrl": "https://github.com/droidrun/mobilerun-portal/releases/download/v1.2.3/com.ultron.agent-1.2.3.apk",
               "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
             }
         """.trimIndent()
 
-        val info = UpdateChecker.parseFeed(feed, "com.mobilerun.portal")
+        val info = UpdateChecker.parseFeed(feed, "com.ultron.agent")
 
         assertEquals("1.2.3", info.latestVersion)
         assertEquals(123L, info.versionCode)
-        assertEquals("com.mobilerun.portal", info.packageName)
+        assertEquals("com.ultron.agent", info.packageName)
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun parseFeed_rejectsWrongPackage() {
-        UpdateChecker.parseFeed(validFeed(packageName = "com.droidrun.portal"), "com.mobilerun.portal")
+        UpdateChecker.parseFeed(validFeed(packageName = "com.droidrun.portal"), "com.ultron.agent")
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -62,18 +62,18 @@ class UpdateCheckerTest {
             {
               "version": "1.2.3",
               "versionCode": 123,
-              "packageName": "com.mobilerun.portal",
+              "packageName": "com.ultron.agent",
               "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
             }
         """.trimIndent()
-        UpdateChecker.parseFeed(feed, "com.mobilerun.portal")
+        UpdateChecker.parseFeed(feed, "com.ultron.agent")
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun parseFeed_rejectsHttpUrlInProductionMode() {
         UpdateChecker.parseFeed(
             validFeed(apkUrl = "http://example.com/app.apk"),
-            "com.mobilerun.portal",
+            "com.ultron.agent",
             allowLocalHttp = false,
         )
     }
@@ -84,11 +84,11 @@ class UpdateCheckerTest {
             {
               "version": "1.2.3",
               "versionCode": 123,
-              "packageName": "com.mobilerun.portal",
-              "apkUrl": "https://github.com/droidrun/mobilerun-portal/releases/download/v1.2.3/com.mobilerun.portal-1.2.3.apk"
+              "packageName": "com.ultron.agent",
+              "apkUrl": "https://github.com/droidrun/mobilerun-portal/releases/download/v1.2.3/com.ultron.agent-1.2.3.apk"
             }
         """.trimIndent()
-        UpdateChecker.parseFeed(feed, "com.mobilerun.portal")
+        UpdateChecker.parseFeed(feed, "com.ultron.agent")
     }
 
     @Test
@@ -116,8 +116,8 @@ class UpdateCheckerTest {
     }
 
     private fun validFeed(
-        packageName: String = "com.mobilerun.portal",
-        apkUrl: String = "https://github.com/droidrun/mobilerun-portal/releases/download/v1.2.3/com.mobilerun.portal-1.2.3.apk",
+        packageName: String = "com.ultron.agent",
+        apkUrl: String = "https://github.com/droidrun/mobilerun-portal/releases/download/v1.2.3/com.ultron.agent-1.2.3.apk",
     ): String {
         return """
             {

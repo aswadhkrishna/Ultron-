@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.R
 import com.mobilerun.portal.config.ConfigManager
 import com.mobilerun.portal.service.MobilerunAccessibilityService
@@ -29,8 +30,8 @@ class KeepAliveService : Service(), ConfigManager.ConfigChangeListener {
         private const val POLL_INTERVAL_MS = 30_000L
         private const val WAKE_SETTLE_DELAY_MS = 750L
 
-        const val ACTION_RECONCILE = "com.mobilerun.portal.action.KEEP_ALIVE_RECONCILE"
-        const val ACTION_STOP = "com.mobilerun.portal.action.KEEP_ALIVE_STOP"
+        val ACTION_RECONCILE = "${BuildConfig.APPLICATION_ID}.action.KEEP_ALIVE_RECONCILE"
+        val ACTION_STOP = "${BuildConfig.APPLICATION_ID}.action.KEEP_ALIVE_STOP"
 
         @Volatile
         private var instance: KeepAliveService? = null

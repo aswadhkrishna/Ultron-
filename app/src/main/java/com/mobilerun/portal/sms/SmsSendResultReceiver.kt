@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import android.telephony.SmsMessage
+import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.config.ConfigManager
 import com.mobilerun.portal.events.EventHub
 import com.mobilerun.portal.events.model.EventType
@@ -142,8 +143,8 @@ class SmsSendResultReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_SMS_SENT = "com.mobilerun.portal.sms.SENT"
-        const val ACTION_SMS_DELIVERED = "com.mobilerun.portal.sms.DELIVERED"
+        val ACTION_SMS_SENT = "${BuildConfig.APPLICATION_ID}.sms.SENT"
+        val ACTION_SMS_DELIVERED = "${BuildConfig.APPLICATION_ID}.sms.DELIVERED"
         const val EXTRA_MESSAGE_ID = "message_id"
         const val EXTRA_PART_INDEX = "part_index"
         const val EXTRA_CALLBACK_TOKEN = "callback_token"

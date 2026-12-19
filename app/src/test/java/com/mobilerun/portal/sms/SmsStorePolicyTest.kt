@@ -9,7 +9,7 @@ import org.junit.Test
 
 class SmsStorePolicyTest {
     private val day = 24L * 60L * 60L * 1000L
-    private val pkg = "com.mobilerun.portal"
+    private val pkg = "com.ultron.agent"
 
     private companion object {
         const val CURRENT = "current-instance"

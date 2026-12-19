@@ -23,7 +23,7 @@ class SmsProviderReaderTest {
 
         assertThrows(IllegalStateException::class.java) { source.row(7L) }
         assertThrows(IllegalStateException::class.java) { source.latest() }
-        assertThrows(IllegalStateException::class.java) { source.ownSends("com.mobilerun.portal", 0L, null, 10) }
+        assertThrows(IllegalStateException::class.java) { source.ownSends("com.ultron.agent", 0L, null, 10) }
     }
 
     @Test

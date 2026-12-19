@@ -458,7 +458,7 @@ class ForegroundApplicationWindowResolverTest {
     }
 
     private companion object {
-        const val PORTAL = "com.mobilerun.portal"
+        const val PORTAL = "com.ultron.agent"
         const val SYSTEM_UI = "com.android.systemui"
     }
 }

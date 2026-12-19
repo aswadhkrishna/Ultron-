@@ -23,7 +23,7 @@ class SmsContentProviderTest {
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
-        initialGatewayEnabled = queryJson("content://com.mobilerun.portal/sms/capabilities")
+        initialGatewayEnabled = queryJson("content://${BuildConfig.APPLICATION_ID}/sms/capabilities")
             .getJSONObject("result")
             .getBoolean("gateway_enabled")
     }
@@ -37,7 +37,7 @@ class SmsContentProviderTest {
     fun smsCapabilities_queryReturnsPermissionAndTelephonyFields() {
         setGatewayEnabled(false)
 
-        val response = queryJson("content://com.mobilerun.portal/sms/capabilities")
+        val response = queryJson("content://${BuildConfig.APPLICATION_ID}/sms/capabilities")
 
         assertEquals("success", response.getString("status"))
         val result = response.getJSONObject("result")
@@ -54,12 +54,12 @@ class SmsContentProviderTest {
     fun smsGateway_insertTogglesSwitch() {
         assertEquals("success", setGatewayEnabled(true).getQueryParameter("status"))
         assertTrue(
-            queryJson("content://com.mobilerun.portal/sms/capabilities")
+            queryJson("content://${BuildConfig.APPLICATION_ID}/sms/capabilities")
                 .getJSONObject("result")
                 .getBoolean("gateway_enabled"),
         )
 
-        val missing = insert("content://com.mobilerun.portal/sms/gateway", ContentValues())
+        val missing = insert("content://${BuildConfig.APPLICATION_ID}/sms/gateway", ContentValues())
         assertEquals("error", missing.getQueryParameter("status"))
         assertEquals("Missing required field: enabled", missing.getQueryParameter("message"))
     }
@@ -69,9 +69,9 @@ class SmsContentProviderTest {
         setGatewayEnabled(false)
 
         listOf(
-            "content://com.mobilerun.portal/sms/status?message_id=missing",
-            "content://com.mobilerun.portal/sms/messages?box=inbox&limit=1",
-            "content://com.mobilerun.portal/sms/messages/1",
+            "content://${BuildConfig.APPLICATION_ID}/sms/status?message_id=missing",
+            "content://${BuildConfig.APPLICATION_ID}/sms/messages?box=inbox&limit=1",
+            "content://${BuildConfig.APPLICATION_ID}/sms/messages/1",
         ).forEach { uri ->
             val response = queryJson(uri)
             assertEquals(uri, "error", response.getString("status"))
@@ -79,7 +79,7 @@ class SmsContentProviderTest {
         }
 
         val send = insert(
-            "content://com.mobilerun.portal/sms/send",
+            "content://${BuildConfig.APPLICATION_ID}/sms/send",
             ContentValues().apply {
                 put("phone_number", "+15550001111")
                 put("message", "hello")
@@ -93,7 +93,7 @@ class SmsContentProviderTest {
     fun smsMessages_queryReturnsSuccessOrReadPermissionError() {
         setGatewayEnabled(true)
 
-        val response = queryJson("content://com.mobilerun.portal/sms/messages?box=inbox&limit=1")
+        val response = queryJson("content://${BuildConfig.APPLICATION_ID}/sms/messages?box=inbox&limit=1")
 
         val status = response.getString("status")
         assertTrue(status == "success" || status == "error")
@@ -109,7 +109,7 @@ class SmsContentProviderTest {
         setGatewayEnabled(true)
 
         val result = insert(
-            "content://com.mobilerun.portal/sms/send",
+            "content://${BuildConfig.APPLICATION_ID}/sms/send",
             ContentValues().apply {
                 put("phone_number", "")
                 put("message", "")
@@ -123,7 +123,7 @@ class SmsContentProviderTest {
 
     private fun setGatewayEnabled(enabled: Boolean): Uri =
         insert(
-            "content://com.mobilerun.portal/sms/gateway",
+            "content://${BuildConfig.APPLICATION_ID}/sms/gateway",
             ContentValues().apply { put("enabled", enabled) },
         )
 

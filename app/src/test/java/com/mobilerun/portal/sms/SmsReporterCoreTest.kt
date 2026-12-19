@@ -799,7 +799,7 @@ class SmsReporterCoreTest {
     }
 
     companion object {
-        private const val PORTAL = "com.mobilerun.portal"
+        private const val PORTAL = "com.ultron.agent"
         private const val START = 1_700_000_000_000L
     }
 }

@@ -13,6 +13,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.MutableLiveData
+import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.R
 import com.mobilerun.portal.ai.AIConnectionTester
 import com.mobilerun.portal.ai.AIProviderManager
@@ -270,8 +271,8 @@ class LocalAgentService : Service() {
     }
 
     companion object {
-        private const val ACTION_START = "com.mobilerun.portal.localagent.START"
-        private const val ACTION_CANCEL = "com.mobilerun.portal.localagent.CANCEL"
+        private val ACTION_START = "${BuildConfig.APPLICATION_ID}.localagent.START"
+        private val ACTION_CANCEL = "${BuildConfig.APPLICATION_ID}.localagent.CANCEL"
         private const val EXTRA_PROMPT = "local_agent_prompt"
         private const val EXTRA_PROVIDER_ID = "local_agent_provider_id"
         private const val CHANNEL_ID = "local_agent_channel"

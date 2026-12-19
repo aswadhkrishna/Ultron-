@@ -78,7 +78,7 @@ class ForegroundApplicationTransitionTrackerTest {
     }
 
     private companion object {
-        const val PORTAL = "com.mobilerun.portal"
+        const val PORTAL = "com.ultron.agent"
         const val SETTINGS = "com.android.settings"
     }
 }

@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
+import com.mobilerun.portal.BuildConfig
 import okhttp3.Call
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -37,7 +38,7 @@ internal object ChatGptAccount {
     private const val PORT = 1455
     private const val REDIRECT = "http://127.0.0.1:$PORT/auth/callback"
     private const val SCOPE = "openid profile email offline_access"
-    const val RETURN_URI = "com.mobilerun.portal.chatgpt://signed-in"
+    val RETURN_URI = "${BuildConfig.APPLICATION_ID}.chatgpt://signed-in"
     private const val PREFS = "mobilerun_chatgpt_account"
     private const val KEY_ALIAS = "mobilerun_chatgpt_tokens"
     private const val LISTEN_MS = 180_000

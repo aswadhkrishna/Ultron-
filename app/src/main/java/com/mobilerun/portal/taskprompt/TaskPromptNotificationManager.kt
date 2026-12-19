@@ -9,13 +9,14 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.R
 import com.mobilerun.portal.ui.MainActivity
 import androidx.core.net.toUri
 
 object TaskPromptNotificationManager {
-    const val ACTION_CANCEL_TASK = "com.mobilerun.portal.taskprompt.action.CANCEL_TASK"
-    const val ACTION_TASK_STATE_CHANGED = "com.mobilerun.portal.taskprompt.action.TASK_STATE_CHANGED"
+    val ACTION_CANCEL_TASK = "${BuildConfig.APPLICATION_ID}.taskprompt.action.CANCEL_TASK"
+    val ACTION_TASK_STATE_CHANGED = "${BuildConfig.APPLICATION_ID}.taskprompt.action.TASK_STATE_CHANGED"
     const val EXTRA_TASK_ID = "extra_task_id"
 
     private const val CHANNEL_ID = "task_prompt_channel"

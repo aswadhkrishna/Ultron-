@@ -20,6 +20,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.R
 import com.mobilerun.portal.api.ApiHandler
 import com.mobilerun.portal.api.ApiResponse
@@ -108,11 +109,11 @@ class ReverseConnectionService : Service() {
         private const val CONNECTION_LOST_TIMEOUT_SEC = 30
         private const val SESSION_CHECK_TICK_MS = 6 * 60 * 60 * 1000L
         private val RECONNECT_TOKEN = Any()
-        const val ACTION_DISCONNECT = "com.mobilerun.portal.action.REVERSE_DISCONNECT"
-        const val ACTION_RECONNECT = "com.mobilerun.portal.action.REVERSE_RECONNECT"
+        val ACTION_DISCONNECT = "${BuildConfig.APPLICATION_ID}.action.REVERSE_DISCONNECT"
+        val ACTION_RECONNECT = "${BuildConfig.APPLICATION_ID}.action.REVERSE_RECONNECT"
 
         /** Sent with startForegroundService(); stops the service in order after any queued start. */
-        internal const val ACTION_STOP = "com.mobilerun.portal.action.REVERSE_STOP"
+        internal val ACTION_STOP = "${BuildConfig.APPLICATION_ID}.action.REVERSE_STOP"
 
         @Volatile
         private var instance: ReverseConnectionService? = null

@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.os.SystemClock
 import android.widget.Toast
+import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.R
 import com.mobilerun.portal.model.ElementNode
 import com.mobilerun.portal.model.PhoneState
@@ -53,8 +54,8 @@ class MobilerunAccessibilityService : AccessibilityService(), ConfigManager.Conf
 
     companion object {
         const val TAG = "MobilerunAccessibility"
-        const val ACTION_DISABLE_LOCAL_WS_SERVER =
-            "com.mobilerun.portal.action.DISABLE_LOCAL_WS_SERVER"
+        val ACTION_DISABLE_LOCAL_WS_SERVER =
+            "${BuildConfig.APPLICATION_ID}.action.DISABLE_LOCAL_WS_SERVER"
         @Volatile
         private var instance: MobilerunAccessibilityService? = null
         private val connectedState = MutableLiveData(false)
@@ -290,10 +291,9 @@ class MobilerunAccessibilityService : AccessibilityService(), ConfigManager.Conf
 
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
 
-            // Set flags for better access
+            // Set flags for better access (keep touch exploration off so normal single taps work cleanly)
             flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
-                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
-                    AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
+                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
 
             // Enable screenshot capability (API 34+)
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

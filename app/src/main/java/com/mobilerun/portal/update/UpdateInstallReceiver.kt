@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.util.Log
+import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.R
 import com.mobilerun.portal.api.ApiHandler
 import com.mobilerun.portal.service.AutoAcceptGate
@@ -105,8 +106,8 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_INSTALL_STATUS = "com.mobilerun.portal.action.UPDATE_INSTALL_STATUS"
-        const val ACTION_SIGNATURE_CONFLICT = "com.mobilerun.portal.action.UPDATE_SIGNATURE_CONFLICT"
+        val ACTION_INSTALL_STATUS = "${BuildConfig.APPLICATION_ID}.action.UPDATE_INSTALL_STATUS"
+        val ACTION_SIGNATURE_CONFLICT = "${BuildConfig.APPLICATION_ID}.action.UPDATE_SIGNATURE_CONFLICT"
         const val EXTRA_APK_SAVED_TO_DOWNLOADS = "extra_apk_saved_to_downloads"
         const val EXTRA_APK_URL = "extra_apk_url"
         const val EXTRA_IS_PORTAL_UPDATE = "extra_is_portal_update"

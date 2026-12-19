@@ -1,5 +1,6 @@
 package com.mobilerun.portal.ui
 
+import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.config.ConfigManager
 import com.mobilerun.portal.service.MobilerunAccessibilityService
 import com.mobilerun.portal.service.performExplicitReverseConnectionDisconnect
@@ -1949,7 +1950,7 @@ class MainActivity : AppCompatActivity(), ConfigManager.ConfigChangeListener {
     private fun fetchElementData() {
         try {
             // Use ContentProvider to get combined state (a11y tree + phone state)
-            val uri = Uri.parse("content://com.mobilerun.portal/state")
+            val uri = Uri.parse("content://${BuildConfig.APPLICATION_ID}/state")
 
             val cursor = contentResolver.query(
                 uri,

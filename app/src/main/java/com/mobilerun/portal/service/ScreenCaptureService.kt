@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.streaming.WebRtcManager
 
 class ScreenCaptureService : Service() {
@@ -23,9 +24,9 @@ class ScreenCaptureService : Service() {
         private const val STOP_TIMEOUT_MS = 3000L
         const val NOTIFICATION_ID = 2001
 
-        const val ACTION_START_STREAM = "com.mobilerun.portal.action.START_STREAM"
-        const val ACTION_STOP_STREAM = "com.mobilerun.portal.action.STOP_STREAM"
-        const val ACTION_PERMISSION_RESULT = "com.mobilerun.portal.action.PERMISSION_RESULT"
+        val ACTION_START_STREAM = "${BuildConfig.APPLICATION_ID}.action.START_STREAM"
+        val ACTION_STOP_STREAM = "${BuildConfig.APPLICATION_ID}.action.STOP_STREAM"
+        val ACTION_PERMISSION_RESULT = "${BuildConfig.APPLICATION_ID}.action.PERMISSION_RESULT"
 
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"

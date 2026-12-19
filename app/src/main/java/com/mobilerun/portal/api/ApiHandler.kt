@@ -19,6 +19,7 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.net.Uri
 import android.provider.Settings
+import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.input.MobilerunKeyboardIME
 import com.mobilerun.portal.input.TextInputResult
 import com.mobilerun.portal.core.JsonBuilders
@@ -97,7 +98,7 @@ class ApiHandler(
                 "nodes (no active window / root filtered out). Toggle Mobilerun " +
                 "Accessibility off and on; reboot the device if it persists."
         private const val APP_LAUNCH_REQUIRES_ACCESSIBILITY = "App launch requires Accessibility service"
-        const val ACTION_INSTALL_RESULT = "com.mobilerun.portal.action.INSTALL_RESULT"
+        val ACTION_INSTALL_RESULT = "${BuildConfig.APPLICATION_ID}.action.INSTALL_RESULT"
         const val EXTRA_INSTALL_SUCCESS = "install_success"
         const val EXTRA_INSTALL_MESSAGE = "install_message"
         const val EXTRA_INSTALL_PACKAGE = "install_package"
@@ -1684,7 +1685,7 @@ class ApiHandler(
             }
         }
 
-        val action = "com.mobilerun.portal.INSTALL_COMPLETE_${sessionId}"
+        val action = "${BuildConfig.APPLICATION_ID}.INSTALL_COMPLETE_${sessionId}"
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             sessionId,
