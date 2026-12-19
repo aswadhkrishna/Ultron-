@@ -62,6 +62,15 @@ android {
     kotlinOptions {
         jvmTarget = "1.8"
     }
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
+        kotlinOptions {
+            jvmTarget = "1.8"
+            freeCompilerArgs += "-Xjvm-default=all"
+        }
+    }
+    tasks.withType<Test> {
+        jvmArgs("--add-modules", "jdk.httpserver")
+    }
     packaging {
         jniLibs {
             // Text-to-speech needs only MediaPipe's audio library, and Phonon runs on arm64 phones only.
