@@ -17,6 +17,7 @@ swiperefreshlayout = "1.1.0"
 zxing = "3.5.3"
 mediapipe = "1.4.0"
 kotlinxCoroutines = "1.7.3"
+mlkitTextRecognition = "16.0.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -36,6 +37,7 @@ androidx-swiperefreshlayout = { group = "androidx.swiperefreshlayout", name = "s
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 mediapipe-tasks-audio = { group = "com.google.mediapipe", name = "tasks-audio", version.ref = "mediapipe" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
+mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -5,8 +5,10 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.Bundle
 import android.util.Base64
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import com.mobilerun.portal.api.ApiResponse
 import com.mobilerun.portal.service.ActionDispatcher
 import com.mobilerun.portal.service.MobilerunAccessibilityService
@@ -21,6 +23,10 @@ data class LocalAgentObservation(
     val screenHeight: Int,
     val screenContext: ScreenContext? = null,
     val installedApps: List<InstalledApp> = emptyList(),
+    val semanticDomText: String = "",
+    val semanticNodes: List<SemanticDomNode> = emptyList(),
+    val ocrText: String = "",
+    val usedOcrFallback: Boolean = false,
 )
 
 data class ActionExecutionOutcome(
@@ -35,8 +41,14 @@ class LocalAgentDeviceControl(
 ) {
     @Volatile
     private var cachedInstalledApps: List<InstalledApp>? = null
+    @Volatile
+    private var lastSemanticSnapshot: SemanticDomSnapshot? = null
 
-    fun observe(includeScreenshot: Boolean = true): LocalAgentObservation {
+    fun observe(
+        includeScreenshot: Boolean = false,
+        previousSignature: String = "",
+        screenStuck: Boolean = false,
+    ): LocalAgentObservation {
         requireConnected()
         val dispatcher = accessibilityService.getActionDispatcher()
         val bounds = accessibilityService.getScreenBounds()
@@ -101,7 +113,52 @@ class LocalAgentDeviceControl(
         }
 
         val apps = loadInstalledApps()
-        val formattedContext = screenContext.formatForPrompt(MAX_ACCESSIBILITY_CONTEXT_CHARS)
+        val semanticSnapshot = runCatching {
+            SemanticDomSerializer.captureFromRoot(accessibilityService.rootInActiveWindow)
+        }.getOrElse {
+            val fallbackNodes = SemanticDomSerializer.fromElements(screenContext.elements)
+            SemanticDomSnapshot(fallbackNodes, SemanticDomSerializer.format(fallbackNodes))
+        }
+        lastSemanticSnapshot = semanticSnapshot
+
+        val isSecure = screenContext.secureWindowBlocked ||
+            PrivacyRedactor.isLikelySensitiveApp(screenContext.packageName)
+        val shouldRunOcr = !includeScreenshot && OcrFallbackPolicy.shouldTriggerOcr(
+            meaningfulNodeCount = semanticSnapshot.nodes.size,
+            previousSignature = previousSignature,
+            currentSignature = screenContext.signature,
+            screenStuck = screenStuck,
+            isSecureWindow = isSecure,
+        )
+        val ocrItems = if (shouldRunOcr) {
+            runCatching { MlKitOcrFallback.captureAndRecognize(accessibilityService) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val ocrText = OcrResultFormatter.format(ocrItems)
+
+        val formattedContext = if (semanticSnapshot.formattedText.isNotBlank()) {
+            buildString {
+                appendLine("App: ${screenContext.appName.ifBlank { "unknown" }} (${screenContext.packageName}) | ${bounds.width()}x${bounds.height()}")
+                if (screenContext.keyboardVisible) appendLine("Keyboard: visible")
+                if (screenContext.secureWindowBlocked) appendLine("Notice: Secure window — screenshot/OCR withheld.")
+                if (screenContext.containsSensitiveContent) appendLine("Notice: Sensitive field(s) redacted.")
+                appendLine("UI Elements:")
+                appendLine(semanticSnapshot.formattedText)
+                if (ocrText.isNotBlank()) {
+                    appendLine()
+                    appendLine(ocrText)
+                }
+            }.trimEnd()
+        } else {
+            buildString {
+                appendLine(screenContext.formatForPrompt(MAX_ACCESSIBILITY_CONTEXT_CHARS))
+                if (ocrText.isNotBlank()) {
+                    appendLine()
+                    appendLine(ocrText)
+                }
+            }.trimEnd()
+        }
 
         return LocalAgentObservation(
             accessibilityJson = formattedContext,
@@ -110,6 +167,10 @@ class LocalAgentDeviceControl(
             screenHeight = bounds.height(),
             screenContext = screenContext,
             installedApps = apps,
+            semanticDomText = semanticSnapshot.formattedText,
+            semanticNodes = semanticSnapshot.nodes,
+            ocrText = ocrText,
+            usedOcrFallback = ocrItems.isNotEmpty(),
         )
     }
 
@@ -236,10 +297,71 @@ class LocalAgentDeviceControl(
                 }
             }
 
+            is LocalAgentAction.ClickNode -> {
+                val snapshot = lastSemanticSnapshot
+                val meta = snapshot?.nodeByIndex(action.index)
+                val liveNode = snapshot?.liveNodeByIndex(action.index)
+                val directOk = runCatching {
+                    liveNode?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                }.getOrDefault(false)
+                if (directOk) {
+                    ActionExecutionOutcome(true, "Clicked node #${action.index} (${meta?.label.orEmpty()}) directly.")
+                } else if (meta != null) {
+                    val res = touchController.tap(meta.centerX, meta.centerY, bounds.width(), bounds.height())
+                    ActionExecutionOutcome(
+                        res.success,
+                        "Node #${action.index} refused direct click; fallback tap: ${res.message}",
+                    )
+                } else {
+                    ActionExecutionOutcome(false, "Node #${action.index} was not found in the current UI tree.")
+                }
+            }
+
+            is LocalAgentAction.SetTextNode -> {
+                val snapshot = lastSemanticSnapshot
+                val meta = snapshot?.nodeByIndex(action.index)
+                val liveNode = snapshot?.liveNodeByIndex(action.index)
+                val directOk = runCatching {
+                    if (liveNode != null) {
+                        val args = Bundle().apply {
+                            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, action.text)
+                        }
+                        liveNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                    } else {
+                        false
+                    }
+                }.getOrDefault(false)
+                if (directOk) {
+                    ActionExecutionOutcome(true, "Set text on node #${action.index} directly.")
+                } else if (meta != null) {
+                    val tapRes = touchController.tap(meta.centerX, meta.centerY, bounds.width(), bounds.height())
+                    if (!tapRes.success) {
+                        ActionExecutionOutcome(false, "Node #${action.index} refused set_text and focus tap failed: ${tapRes.message}")
+                    } else {
+                        val result = dispatcher.dispatch(
+                            "keyboard/input",
+                            JSONObject()
+                                .put("base64_text", Base64.encodeToString(action.text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+                                .put("clear", true),
+                            ActionDispatcher.Origin.WEBSOCKET_LOCAL,
+                        )
+                        when (result) {
+                            is ApiResponse.Error -> ActionExecutionOutcome(false, deviceError(result.message))
+                            is ApiResponse.Success -> ActionExecutionOutcome(true, "Set text on node #${action.index} via fallback input.")
+                            else -> ActionExecutionOutcome(false, "Fallback text input did not confirm.")
+                        }
+                    }
+                } else {
+                    ActionExecutionOutcome(false, "Node #${action.index} was not found in the current UI tree.")
+                }
+            }
+
             is LocalAgentAction.AskUser -> ActionExecutionOutcome(true, action.question)
             is LocalAgentAction.Finish -> ActionExecutionOutcome(action.success, action.summary)
         }
     }
+
+    fun getInstalledApps(): List<InstalledApp> = loadInstalledApps()
 
     fun refreshInstalledApps(): List<InstalledApp> {
         cachedInstalledApps = null

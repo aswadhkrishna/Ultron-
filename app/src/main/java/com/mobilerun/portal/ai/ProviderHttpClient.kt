@@ -227,7 +227,7 @@ abstract class ProviderHttpClient(
                 "Provider request failed (HTTP $code)."
             }
         }
-        return AIProviderException(message)
+        return HttpStatusException(code, message)
     }
 
     private fun extractSafeErrorMessage(body: String, secretToRedact: String?): String? {

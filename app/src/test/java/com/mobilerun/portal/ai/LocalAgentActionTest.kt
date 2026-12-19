@@ -43,6 +43,14 @@ class LocalAgentActionTest {
             LocalAgentAction.Finish("Not installed", success = false),
             LocalAgentActionParser.parse("finish", JSONObject("""{"summary":"Not installed","success":false}"""), 100, 200),
         )
+        assertEquals(
+            LocalAgentAction.ClickNode(3),
+            LocalAgentActionParser.parse("click_node", JSONObject("""{"index":3}"""), 100, 200),
+        )
+        assertEquals(
+            LocalAgentAction.SetTextNode(2, "hello"),
+            LocalAgentActionParser.parse("set_text_node", JSONObject("""{"index":2,"text":"hello"}"""), 100, 200),
+        )
     }
 
     @Test

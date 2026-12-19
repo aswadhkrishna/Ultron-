@@ -17,6 +17,7 @@ import com.mobilerun.portal.BuildConfig
 import com.mobilerun.portal.R
 import com.mobilerun.portal.ai.AIConnectionTester
 import com.mobilerun.portal.ai.AIProviderManager
+import com.mobilerun.portal.ai.AIProviderTarget
 import com.mobilerun.portal.ai.ExecutionStepRecord
 import com.mobilerun.portal.ai.LocalAgentDeviceControl
 import com.mobilerun.portal.ai.LocalAgentEngine
@@ -125,9 +126,20 @@ class LocalAgentService : Service() {
             try {
                 val secrets = providerManager.getSecrets(config.id)
                     ?: throw IllegalStateException(getString(R.string.local_agent_key_missing))
+                val tester = AIConnectionTester(providerManager)
+                val backupTarget = providerManager.backupProvider?.let { backupCfg ->
+                    val backupSecrets = providerManager.getSecrets(backupCfg.id)
+                    if (backupSecrets != null && backupCfg.id != config.id) {
+                        AIProviderTarget(tester.providerFor(backupCfg.type), backupCfg, backupSecrets)
+                    } else {
+                        null
+                    }
+                }
                 val engine = LocalAgentEngine(
-                    provider = AIConnectionTester(providerManager).providerFor(config.type),
+                    provider = tester.providerFor(config.type),
                     deviceControl = LocalAgentDeviceControl(accessibilityService),
+                    defaultIncludeImage = providerManager.isVisionFallbackEnabled,
+                    backupProviderTarget = backupTarget,
                     confirmationHandler = { actionLabel, reason ->
                         val deferred = CompletableDeferred<Boolean>()
                         pendingConfirmation = deferred

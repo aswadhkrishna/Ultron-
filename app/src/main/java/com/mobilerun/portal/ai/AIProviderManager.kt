@@ -81,6 +81,9 @@ class AIProviderManager(
                 }
             }
         }
+        if (preferences.getString(KEY_BACKUP_PROVIDER, null) == providerId) {
+            preferences.edit { remove(KEY_BACKUP_PROVIDER) }
+        }
     }
 
     @Synchronized
@@ -126,6 +129,27 @@ class AIProviderManager(
 
     val defaultModelId: String?
         get() = defaultProvider?.let { preferences.getString(KEY_DEFAULT_MODEL, it.modelId) ?: it.modelId }
+
+    val backupProviderId: String?
+        get() = preferences.getString(KEY_BACKUP_PROVIDER, null)
+            ?.takeIf { id -> id != defaultProviderId && getProviders().any { it.id == id } }
+
+    val backupProvider: AIProviderConfig?
+        get() = backupProviderId?.let { id -> getProviders().firstOrNull { it.id == id } }
+
+    @Synchronized
+    fun setBackupProvider(providerId: String?) {
+        if (providerId == null) {
+            preferences.edit { remove(KEY_BACKUP_PROVIDER) }
+            return
+        }
+        require(getProviders().any { it.id == providerId }) { "Backup provider does not exist" }
+        preferences.edit { putString(KEY_BACKUP_PROVIDER, providerId) }
+    }
+
+    var isVisionFallbackEnabled: Boolean
+        get() = preferences.getBoolean(KEY_VISION_FALLBACK_ENABLED, false)
+        set(value) = preferences.edit { putBoolean(KEY_VISION_FALLBACK_ENABLED, value) }
 
     fun getSecrets(providerId: String): AIProviderSecrets? = secrets.get(providerId)
 
@@ -187,6 +211,8 @@ class AIProviderManager(
         private const val KEY_PROVIDERS = "providers"
         private const val KEY_DEFAULT_PROVIDER = "default_provider"
         private const val KEY_DEFAULT_MODEL = "default_model"
+        private const val KEY_BACKUP_PROVIDER = "backup_provider"
+        private const val KEY_VISION_FALLBACK_ENABLED = "vision_fallback_enabled"
         const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com"
         const val OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 

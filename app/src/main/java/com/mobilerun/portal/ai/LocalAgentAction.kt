@@ -15,6 +15,8 @@ sealed class LocalAgentAction {
     data class OpenApp(val appQuery: String, val packageName: String? = null) : LocalAgentAction()
     object Back : LocalAgentAction()
     object Home : LocalAgentAction()
+    data class ClickNode(val index: Int) : LocalAgentAction()
+    data class SetTextNode(val index: Int, val text: String) : LocalAgentAction()
     data class AskUser(val question: String) : LocalAgentAction()
     data class Finish(val summary: String, val success: Boolean = true) : LocalAgentAction()
 
@@ -28,6 +30,8 @@ sealed class LocalAgentAction {
         is OpenApp -> "OPEN_APP ${packageName ?: appQuery}"
         Back -> "BACK"
         Home -> "HOME"
+        is ClickNode -> "CLICK_NODE #$index"
+        is SetTextNode -> "SET_TEXT #$index \"${text.take(24)}${if (text.length > 24) "…" else ""}\""
         is AskUser -> "ASK_USER"
         is Finish -> if (success) "FINISH" else "FINISH (failed)"
     }
@@ -144,6 +148,25 @@ object LocalAgentActionParser {
                     "open_app requires a non-blank packageName or appName."
                 }
                 LocalAgentAction.OpenApp(appQuery = appName ?: pkg!!, packageName = pkg)
+            }
+
+            "click_node" -> {
+                requireKeys(args, "index")
+                val index = intArg(args, "index")
+                require(index > 0) { "Node index must be a positive integer." }
+                LocalAgentAction.ClickNode(index)
+            }
+
+            "set_text_node" -> {
+                requireKeys(args, "index", "text")
+                val index = intArg(args, "index")
+                require(index > 0) { "Node index must be a positive integer." }
+                val text = args.opt("text") as? String
+                    ?: throw IllegalArgumentException("Text must be a string.")
+                require(text.length <= MAX_TEXT_LENGTH) {
+                    "Text must contain 0-$MAX_TEXT_LENGTH characters."
+                }
+                LocalAgentAction.SetTextNode(index, text)
             }
 
             "ask_user" -> {
@@ -314,6 +337,33 @@ object LocalAgentTools {
             parameters = JSONObject()
                 .put("type", "object")
                 .put("properties", JSONObject())
+                .put("additionalProperties", false),
+        ),
+        AIToolDefinition(
+            name = "click_node",
+            description = "Click an indexed UI element directly by its [index] from the Semantic DOM (preferred over coordinate tap).",
+            parameters = JSONObject()
+                .put("type", "object")
+                .put("properties", JSONObject().put("index", JSONObject().put("type", "integer")))
+                .put("required", JSONArray().put("index"))
+                .put("additionalProperties", false),
+        ),
+        AIToolDefinition(
+            name = "set_text_node",
+            description = "Set text directly inside an editable UI element by its [index] from the Semantic DOM.",
+            parameters = JSONObject()
+                .put("type", "object")
+                .put(
+                    "properties",
+                    JSONObject()
+                        .put("index", JSONObject().put("type", "integer"))
+                        .put(
+                            "text",
+                            JSONObject().put("type", "string")
+                                .put("maxLength", LocalAgentActionParser.MAX_TEXT_LENGTH),
+                        ),
+                )
+                .put("required", JSONArray().put("index").put("text"))
                 .put("additionalProperties", false),
         ),
         AIToolDefinition(

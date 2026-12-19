@@ -55,48 +55,36 @@ class LocalAgentEngineTest {
     )
 
     @Test
-    fun openInstagramAcceptanceFlowLaunchesAndVerifiesForeground() = runBlocking {
+    fun openInstagramAcceptanceFlowLaunchesViaFastPathWithZeroApiCalls() = runBlocking {
         val device = mockk<LocalAgentDeviceControl>()
-        every { device.observe(any()) } returnsMany listOf(
-            observationLauncher,
-            observationInstagram,
-            observationInstagram,
+        every { device.getInstalledApps() } returns listOf(
+            InstalledApp("com.instagram.android", "Instagram"),
+            InstalledApp("com.android.settings", "Settings"),
         )
         every {
             device.executeWithOutcome(LocalAgentAction.OpenApp("Instagram", "com.instagram.android"))
         } returns ActionExecutionOutcome(true, "Opened Instagram (com.instagram.android) and verified it is in the foreground.")
 
-        var turn = 0
+        var apiCalls = 0
         val provider = FakeProvider {
-            turn++
-            if (turn == 1) {
-                AIChatResponse(
-                    text = null,
-                    toolCalls = listOf(
-                        AIToolCall("open_app", JSONObject("""{"appName":"Instagram","packageName":"com.instagram.android"}""")),
-                    ),
-                )
-            } else {
-                AIChatResponse(
-                    text = null,
-                    toolCalls = listOf(AIToolCall("finish", JSONObject("""{"summary":"Instagram is now open in the foreground.","success":true}"""))),
-                )
-            }
+            apiCalls++
+            AIChatResponse(null, listOf(AIToolCall("finish", JSONObject("""{"summary":"done"}"""))))
         }
 
-        val (summary, history) = LocalAgentEngine(provider, device, settleDelayMs = 0L)
+        val (summary, history) = LocalAgentEngine(provider, device, settleDelayMs = 0L, stepPacingDelayMs = 0L)
             .runWithHistory("t1", "Open Instagram", config, secrets) {}
 
-        assertEquals("Instagram is now open in the foreground.", summary)
-        assertEquals(2, history.size)
+        assertEquals(0, apiCalls)
+        assertTrue(summary.contains("Instagram"))
+        assertEquals(1, history.size)
         assertTrue(history.first().verified)
-        assertEquals("com.instagram.android", history.first().screenPackage)
     }
 
     @Test
     fun openInstagramReportsAccuratelyWhenNotInstalled() = runBlocking {
         val device = mockk<LocalAgentDeviceControl>()
-        every { device.observe(any()) } returns observationLauncher
+        every { device.getInstalledApps() } returns emptyList()
+        every { device.observe(any(), any(), any()) } returns observationLauncher
         every { device.executeWithOutcome(any()) } returns ActionExecutionOutcome(
             success = false,
             message = "'Instagram' is not installed on this device.",
@@ -111,7 +99,7 @@ class LocalAgentEngineTest {
 
         val error = assertThrows(AIProviderException::class.java) {
             runBlocking {
-                LocalAgentEngine(provider, device, settleDelayMs = 0L)
+                LocalAgentEngine(provider, device, settleDelayMs = 0L, stepPacingDelayMs = 0L)
                     .run("t2", "Open Instagram", config, secrets) {}
             }
         }
@@ -123,7 +111,8 @@ class LocalAgentEngineTest {
         val settingsCtx = launcherContext.copy(packageName = "com.android.settings", appName = "Settings")
         val settingsObs = observationLauncher.copy(screenContext = settingsCtx)
         val device = mockk<LocalAgentDeviceControl>()
-        every { device.observe(any()) } returnsMany listOf(
+        every { device.getInstalledApps() } returns emptyList()
+        every { device.observe(any(), any(), any()) } returnsMany listOf(
             observationLauncher,
             settingsObs,
             settingsObs,
@@ -143,7 +132,7 @@ class LocalAgentEngineTest {
         var i = 0
         val provider = FakeProvider { AIChatResponse(null, listOf(actions[i++])) }
 
-        val (summary, history) = LocalAgentEngine(provider, device, settleDelayMs = 0L)
+        val (summary, history) = LocalAgentEngine(provider, device, settleDelayMs = 0L, stepPacingDelayMs = 0L)
             .runWithHistory("t3", "Open Settings, scroll, and go home", config, secrets) {}
 
         assertTrue(summary.contains("Settings"))
@@ -170,7 +159,8 @@ class LocalAgentEngineTest {
             ),
         )
         val device = mockk<LocalAgentDeviceControl>()
-        every { device.observe(any()) } returns observationLauncher.copy(screenContext = payScreen)
+        every { device.getInstalledApps() } returns emptyList()
+        every { device.observe(any(), any(), any()) } returns observationLauncher.copy(screenContext = payScreen)
         val provider = FakeProvider {
             AIChatResponse(null, listOf(AIToolCall("tap", JSONObject("""{"x":300,"y":550}"""))))
         }
@@ -182,6 +172,7 @@ class LocalAgentEngineTest {
                     provider = provider,
                     deviceControl = device,
                     settleDelayMs = 0L,
+                    stepPacingDelayMs = 0L,
                     confirmationHandler = { _, _ ->
                         asked = true
                         false
@@ -197,7 +188,8 @@ class LocalAgentEngineTest {
     @Test
     fun fallsBackToTextOnlyWhenModelRejectsImagePayload() = runBlocking {
         val device = mockk<LocalAgentDeviceControl>()
-        every { device.observe(any()) } returns observationLauncher
+        every { device.getInstalledApps() } returns emptyList()
+        every { device.observe(any(), any(), any()) } returns observationLauncher
         val seenIncludeImage = mutableListOf<Boolean>()
         val provider = object : AIProvider {
             override val type = AIProviderType.OPENROUTER
@@ -216,8 +208,13 @@ class LocalAgentEngineTest {
             }
         }
 
-        val summary = LocalAgentEngine(provider, device, settleDelayMs = 0L)
-            .run("txt", "Finish", config, secrets) {}
+        val summary = LocalAgentEngine(
+            provider,
+            device,
+            settleDelayMs = 0L,
+            stepPacingDelayMs = 0L,
+            defaultIncludeImage = true,
+        ).run("txt", "Finish", config, secrets) {}
 
         assertEquals("Done text-only", summary)
         assertEquals(listOf(true, false), seenIncludeImage)
@@ -226,14 +223,15 @@ class LocalAgentEngineTest {
     @Test
     fun rejectsUnsupportedActionPreventsInfiniteLoopsAndPropagatesCancel() = runBlocking {
         val device = mockk<LocalAgentDeviceControl>()
-        every { device.observe(any()) } returns observationLauncher
+        every { device.getInstalledApps() } returns emptyList()
+        every { device.observe(any(), any(), any()) } returns observationLauncher
         every { device.executeWithOutcome(any()) } returns ActionExecutionOutcome(true, "Tapped.")
 
         val badProvider = FakeProvider {
             AIChatResponse(null, listOf(AIToolCall("delete_data", JSONObject())))
         }
         val badError = assertThrows(AIProviderException::class.java) {
-            runBlocking { LocalAgentEngine(badProvider, device, settleDelayMs = 0L).run("bad", "Clean", config, secrets) {} }
+            runBlocking { LocalAgentEngine(badProvider, device, settleDelayMs = 0L, stepPacingDelayMs = 0L).run("bad", "Clean", config, secrets) {} }
         }
         assertTrue(badError.message.orEmpty().contains("invalid action"))
         verify(exactly = 0) { device.executeWithOutcome(any()) }
@@ -244,7 +242,7 @@ class LocalAgentEngineTest {
         }
         val loopError = assertThrows(AIProviderException::class.java) {
             runBlocking {
-                LocalAgentEngine(repeatProvider, device, maxSteps = 10, maxRepeatedActions = 3, settleDelayMs = 0L)
+                LocalAgentEngine(repeatProvider, device, maxSteps = 10, maxRepeatedActions = 3, settleDelayMs = 0L, stepPacingDelayMs = 0L)
                     .run("loop", "Tap", config, secrets) {}
             }
         }
@@ -257,7 +255,7 @@ class LocalAgentEngineTest {
             awaitCancellation()
         }
         val job = async {
-            LocalAgentEngine(waitingProvider, device, settleDelayMs = 0L).run("id", "task", config, secrets) {}
+            LocalAgentEngine(waitingProvider, device, settleDelayMs = 0L, stepPacingDelayMs = 0L).run("id", "task", config, secrets) {}
         }
         enteredProvider.await()
         job.cancelAndJoin()

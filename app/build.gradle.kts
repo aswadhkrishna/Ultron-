@@ -88,6 +88,7 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.mediapipe.tasks.audio)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.mlkit.text.recognition)
     testImplementation(libs.junit)
     testImplementation(libs.json)
     testImplementation(libs.mockk)

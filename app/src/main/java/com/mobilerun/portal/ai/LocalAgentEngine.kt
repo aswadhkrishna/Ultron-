@@ -79,6 +79,15 @@ object SafetyGuard {
         screenContext: ScreenContext?,
         userPrompt: String,
     ): String? {
+        if (action is LocalAgentAction.ClickNode && screenContext != null) {
+            val hit = screenContext.elements.firstOrNull { it.index == action.index }
+            if (hit != null) {
+                val targetText = "${hit.text} ${hit.contentDescription}".lowercase()
+                highRiskKeywords.firstOrNull { targetText.contains(it) }?.let { kw ->
+                    return "Target button \"${hit.displayLabel.take(40)}\" looks consequential ($kw). Confirm?"
+                }
+            }
+        }
         if (action is LocalAgentAction.Tap && screenContext != null) {
             val hit = screenContext.elements.firstOrNull { el ->
                 el.clickable &&
@@ -109,6 +118,9 @@ class LocalAgentEngine(
     private val maxConsecutiveFailures: Int = DEFAULT_MAX_CONSECUTIVE_FAILURES,
     private val maxRepeatedActions: Int = DEFAULT_MAX_REPEATED_ACTIONS,
     private val settleDelayMs: Long = DEFAULT_SETTLE_DELAY_MS,
+    private val stepPacingDelayMs: Long = DEFAULT_STEP_PACING_DELAY_MS,
+    private val defaultIncludeImage: Boolean = false,
+    private val backupProviderTarget: AIProviderTarget? = null,
     private val confirmationHandler: (suspend (actionLabel: String, reason: String) -> Boolean)? = null,
 ) {
     init {
@@ -134,20 +146,61 @@ class LocalAgentEngine(
     ): Pair<String, List<ExecutionStepRecord>> {
         require(prompt.isNotBlank()) { "Task prompt is required." }
         val history = mutableListOf<ExecutionStepRecord>()
+
+        // 0. Local Fast-Path Router (0 API calls for direct single-step intents)
+        val installedApps = runCatching { deviceControl.getInstalledApps() }.getOrDefault(emptyList())
+        when (val fastRoute = LocalFastPathRouter.route(prompt, installedApps)) {
+            is FastPathRoute.Cancel -> return "Command cancelled." to history.toList()
+            is FastPathRoute.Action -> {
+                onProgress(
+                    LocalAgentRunState.Running(
+                        taskId = taskId,
+                        step = 1,
+                        maxSteps = 1,
+                        message = "Executing local fast-path: ${fastRoute.action.humanLabel()}…",
+                        phase = ExecutionPhase.ACTING,
+                        currentAction = fastRoute.action.humanLabel(),
+                        history = history.toList(),
+                        notice = "Handled locally (0 API calls).",
+                    ),
+                )
+                val outcome = deviceControl.executeWithOutcome(fastRoute.action)
+                val rec = ExecutionStepRecord(
+                    step = 1,
+                    actionName = fastRoute.action.humanLabel(),
+                    detail = "fast-path (0 API calls)",
+                    verified = outcome.success,
+                    message = outcome.message,
+                )
+                history += rec
+                if (!outcome.success) {
+                    throw AIProviderException(outcome.message)
+                }
+                return outcome.message.ifBlank { fastRoute.summary } to history.toList()
+            }
+            is FastPathRoute.None -> Unit
+        }
+
         var visionSupport = VisionCapabilityDetector.detectByModelId(config.type, config.modelId)
-        var sendImages = visionSupport != VisionSupport.TEXT_ONLY
-        var notice: String? = if (!sendImages) {
-            "Text-only model selected — visual automation requires a vision-capable model. Using accessibility tree."
-        } else {
-            null
+        var sendImages = defaultIncludeImage && visionSupport != VisionSupport.TEXT_ONLY
+        var notice: String? = when {
+            !defaultIncludeImage -> "Zero-screenshot mode (Semantic DOM + OCR fallback)."
+            !sendImages -> "Text-only model selected — using Semantic DOM."
+            else -> null
         }
         var consecutiveFailures = 0
         var lastActionKey = ""
         var repeatedCount = 0
+        var lastSignature = ""
+        var lastScreenStuck = false
 
         repeat(maxSteps) { stepIndex ->
             val step = stepIndex + 1
             currentCoroutineContext().ensureActive()
+
+            if (stepIndex > 0 && stepPacingDelayMs > 0L) {
+                delay(stepPacingDelayMs)
+            }
 
             // 1. OBSERVE
             onProgress(
@@ -162,9 +215,14 @@ class LocalAgentEngine(
                     notice = notice,
                 ),
             )
-            val observation = deviceControl.observe(includeScreenshot = sendImages)
+            val observation = deviceControl.observe(
+                includeScreenshot = sendImages,
+                previousSignature = lastSignature,
+                screenStuck = lastScreenStuck,
+            )
             val beforePkg = observation.screenContext?.packageName.orEmpty()
             val beforeSig = observation.screenContext?.signature.orEmpty()
+            lastSignature = beforeSig
             currentCoroutineContext().ensureActive()
 
             // 2. PLAN
@@ -186,8 +244,16 @@ class LocalAgentEngine(
                 tools = LocalAgentTools.definitions,
                 includeImage = sendImages && observation.screenshotJpegBase64.isNotBlank(),
             )
-            val response = try {
-                provider.completeWithTools(config, secrets, request)
+            val primaryTarget = AIProviderTarget(provider, config, secrets)
+            val (response, usedConfig) = try {
+                AIProviderFailoverRunner.completeWithFailover(
+                    primary = primaryTarget,
+                    backup = backupProviderTarget,
+                    request = request,
+                    onFailover = { reason, backupName ->
+                        notice = "$reason — switched to $backupName."
+                    },
+                )
             } catch (e: VisionUnsupportedException) {
                 if (sendImages) {
                     sendImages = false
@@ -198,10 +264,13 @@ class LocalAgentEngine(
                         config,
                         secrets,
                         request.copy(screenshotBase64 = "", includeImage = false),
-                    )
+                    ) to config
                 } else {
                     throw e
                 }
+            }
+            if (usedConfig.id != config.id) {
+                notice = "Completed step via backup provider ${usedConfig.name} (${usedConfig.modelId})."
             }
             currentCoroutineContext().ensureActive()
 
@@ -327,6 +396,7 @@ class LocalAgentEngine(
             val afterPkg = postCheck?.screenContext?.packageName.orEmpty()
             val afterSig = postCheck?.screenContext?.signature.orEmpty()
             val screenChanged = afterSig.isNotBlank() && afterSig != beforeSig
+            lastScreenStuck = !screenChanged && outcome.success
 
             val verified = when (action) {
                 is LocalAgentAction.OpenApp -> outcome.success
@@ -377,6 +447,7 @@ class LocalAgentEngine(
         appendLine("You are Ultron, an autonomous Android device agent.")
         appendLine("Rules:")
         appendLine("- Return exactly ONE tool call per turn.")
+        appendLine("- Prefer click_node(index) and set_text_node(index, text) using the [index] values from the UI list; fall back to tap(x, y) only when needed.")
         appendLine("- To open an app, ALWAYS call open_app with its packageName or appName instead of navigating the app drawer manually.")
         appendLine("- Verify the foreground app matches the goal before calling finish.")
         appendLine("- If an app is not installed or an action cannot succeed, call finish with success=false and explain clearly.")
@@ -410,6 +481,7 @@ class LocalAgentEngine(
         const val DEFAULT_MAX_CONSECUTIVE_FAILURES = 3
         const val DEFAULT_MAX_REPEATED_ACTIONS = 3
         const val DEFAULT_SETTLE_DELAY_MS = 450L
+        const val DEFAULT_STEP_PACING_DELAY_MS = 250L
         private const val MAX_HISTORY_ENTRIES = 8
     }
 }

@@ -45,7 +45,7 @@ data class AIChatRequest(
     val prompt: String,
     val screenshotBase64: String,
     val tools: List<AIToolDefinition>,
-    val includeImage: Boolean = true,
+    val includeImage: Boolean = false,
 )
 
 data class AIToolCall(
@@ -64,6 +64,53 @@ sealed class AIConnectionResult {
 }
 
 open class AIProviderException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+class HttpStatusException(
+    val statusCode: Int,
+    message: String,
+    cause: Throwable? = null,
+) : AIProviderException(message, cause) {
+    val isRateLimited: Boolean get() = statusCode == 429
+    val isTransientServerError: Boolean get() = statusCode in 500..599
+    val isFailoverEligible: Boolean get() = isRateLimited || isTransientServerError
+}
+
+data class AIProviderTarget(
+    val provider: AIProvider,
+    val config: AIProviderConfig,
+    val secrets: AIProviderSecrets,
+)
+
+/**
+ * Prevents rapid retries of HTTP 429 against the same provider and automatically
+ * fails over to a backup provider/model on 429 or transient 5xx errors.
+ */
+object AIProviderFailoverRunner {
+    suspend fun completeWithFailover(
+        primary: AIProviderTarget,
+        backup: AIProviderTarget?,
+        request: AIChatRequest,
+        onFailover: ((reason: String, targetName: String) -> Unit)? = null,
+    ): Pair<AIChatResponse, AIProviderConfig> {
+        return try {
+            val response = primary.provider.completeWithTools(primary.config, primary.secrets, request)
+            response to primary.config
+        } catch (error: HttpStatusException) {
+            if (backup != null && error.isFailoverEligible && backup.config.id != primary.config.id) {
+                val reason = if (error.isRateLimited) {
+                    "HTTP 429 rate limit on ${primary.config.name}"
+                } else {
+                    "HTTP ${error.statusCode} transient error on ${primary.config.name}"
+                }
+                onFailover?.invoke(reason, backup.config.name)
+                val response = backup.provider.completeWithTools(backup.config, backup.secrets, request)
+                response to backup.config
+            } else {
+                throw error
+            }
+        }
+    }
+}
 
 class VisionUnsupportedException(
     message: String = "Visual automation requires a vision-capable model. The selected model rejected image input.",
