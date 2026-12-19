@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/ultron_surface"
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingTop="16dp"
+    android:paddingBottom="28dp">
+
+    <View
+        android:layout_width="36dp"
+        android:layout_height="3dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="16dp"
+        android:background="@color/ultron_border" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:letterSpacing="0.14"
+        android:text="@string/ultron_drawer_title"
+        android:textColor="@color/ultron_text_primary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/sheetSpokenFeedbackSwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/ultron_spoken_feedback_toggle"
+        android:textColor="@color/ultron_text_primary"
+        android:textSize="13sp" />
+
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/sheetVisionFallbackSwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/ultron_vision_fallback_toggle"
+        android:textColor="@color/ultron_text_primary"
+        android:textSize="13sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/sheetConfigureProvidersButton"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:fontFamily="monospace"
+            android:text="@string/ultron_model_button"
+            android:textAllCaps="false"
+            android:textColor="@color/ultron_text_primary"
+            android:textSize="11sp"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/ultron_border" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/sheetCaptureToggleButton"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:fontFamily="monospace"
+            android:text="@string/ultron_start_capture"
+            android:textAllCaps="false"
+            android:textColor="@color/ultron_text_secondary"
+            android:textSize="11sp"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/ultron_border" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="16dp"
+        android:background="@color/ultron_border" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.12"
+            android:text="@string/ultron_history_title"
+            android:textColor="@color/ultron_text_secondary"
+            android:textSize="10sp" />
+
+        <TextView
+            android:id="@+id/sheetClearHistoryButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="monospace"
+            android:padding="4dp"
+            android:text="@string/ultron_clear_history"
+            android:textColor="@color/ultron_text_primary"
+            android:textSize="10sp" />
+    </LinearLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="180dp"
+        android:layout_marginTop="8dp">
+
+        <TextView
+            android:id="@+id/sheetHistoryText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:lineSpacingExtra="4dp"
+            android:text="@string/ultron_history_empty"
+            android:textColor="@color/ultron_text_secondary"
+            android:textSize="11sp" />
+    </androidx.core.widget.NestedScrollView>
+
+</LinearLayout>

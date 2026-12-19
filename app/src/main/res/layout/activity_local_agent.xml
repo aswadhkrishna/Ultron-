@@ -4,550 +4,422 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/ultron_bg"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingTop="16dp"
+    android:paddingBottom="16dp">
 
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/toolbar"
+    <!-- 1. Minimal Header: Monospace ULTRON wordmark + 3 status pills -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        android:background="@color/ultron_bg"
-        app:navigationIcon="@drawable/chevron_left"
-        app:navigationIconTint="@color/ultron_cyan"
-        app:subtitle="@string/ultron_subtitle"
-        app:subtitleTextColor="@color/ultron_text_secondary"
-        app:title="@string/ultron_title"
-        app:titleTextColor="@color/ultron_text_primary" />
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <ScrollView
+        <ImageButton
+            android:id="@+id/backButton"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginEnd="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/ultron_voice_cancel"
+            android:padding="4dp"
+            android:src="@drawable/chevron_left"
+            app:tint="@color/ultron_text_secondary" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.22"
+            android:text="@string/ultron_title"
+            android:textColor="@color/ultron_text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <!-- Status Pill: Accessibility -->
+        <LinearLayout
+            android:id="@+id/accessibilityPill"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_ultron_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp">
+
+            <View
+                android:id="@+id/accessibilityDot"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_ultron_dot_off" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:letterSpacing="0.06"
+                android:text="@string/ultron_perm_a11y_short"
+                android:textColor="@color/ultron_text_secondary"
+                android:textSize="9sp" />
+        </LinearLayout>
+
+        <!-- Status Pill: Mic -->
+        <LinearLayout
+            android:id="@+id/micPill"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_ultron_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp">
+
+            <View
+                android:id="@+id/micDot"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_ultron_dot_off" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:letterSpacing="0.06"
+                android:text="@string/ultron_perm_mic_short"
+                android:textColor="@color/ultron_text_secondary"
+                android:textSize="9sp" />
+        </LinearLayout>
+
+        <!-- Status Pill: Default Assistant -->
+        <LinearLayout
+            android:id="@+id/assistantPill"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:background="@drawable/bg_ultron_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp">
+
+            <View
+                android:id="@+id/assistantDot"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_ultron_dot_off" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:letterSpacing="0.06"
+                android:text="@string/ultron_perm_asst_short"
+                android:textColor="@color/ultron_text_secondary"
+                android:textSize="9sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Safety Confirmation Banner (only shown when SafetyGuard pauses) -->
+    <LinearLayout
+        android:id="@+id/confirmationCard"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:fillViewport="true">
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_ultron_card"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.1"
+            android:text="@string/ultron_confirmation_required"
+            android:textColor="@color/ultron_signal_red"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/confirmationMessage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/ultron_text_primary"
+            android:textSize="13sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="16dp"
-            android:paddingBottom="24dp">
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
 
-            <!-- Permission Status Pills -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="horizontal">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/confirmApproveButton"
+                style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:text="@string/ultron_confirm_approve"
+                android:textAllCaps="false"
+                android:textColor="@color/ultron_bg"
+                app:backgroundTint="@color/ultron_accent"
+                app:cornerRadius="999dp" />
 
-                <TextView
-                    android:id="@+id/accessibilityPill"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_ultron_pill"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="8dp"
-                    android:text="@string/ultron_perm_a11y_off"
-                    android:textColor="@color/ultron_error"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/capturePill"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="3dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_ultron_pill"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="8dp"
-                    android:text="@string/ultron_perm_capture_off"
-                    android:textColor="@color/ultron_warning"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/micPill"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_ultron_pill"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="8dp"
-                    android:text="@string/ultron_perm_mic_off"
-                    android:textColor="@color/ultron_warning"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Live Screen Perception Panel -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_ultron_card"
-                android:orientation="vertical"
-                android:padding="12dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:letterSpacing="0.08"
-                        android:text="@string/ultron_preview_title"
-                        android:textColor="@color/ultron_cyan"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/captureToggleButton"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="0dp"
-                        android:paddingHorizontal="10dp"
-                        android:text="@string/ultron_start_capture"
-                        android:textAllCaps="false"
-                        android:textColor="@color/ultron_cyan"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <FrameLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="170dp"
-                    android:layout_marginTop="8dp"
-                    android:background="@color/ultron_bg">
-
-                    <ImageView
-                        android:id="@+id/livePreviewImage"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:contentDescription="@string/ultron_preview_title"
-                        android:scaleType="fitCenter"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:id="@+id/livePreviewPlaceholder"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:padding="16dp"
-                        android:text="@string/ultron_preview_empty"
-                        android:textColor="@color/ultron_text_secondary"
-                        android:textSize="12sp" />
-                </FrameLayout>
-            </LinearLayout>
-
-            <!-- Provider & Model Card -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_ultron_card"
-                android:orientation="vertical"
-                android:padding="12dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:letterSpacing="0.08"
-                        android:text="@string/local_agent_provider_label"
-                        android:textAllCaps="true"
-                        android:textColor="@color/ultron_text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/visionBadge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_ultron_pill"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="3dp"
-                        android:text="AUTO"
-                        android:textColor="@color/ultron_cyan"
-                        android:textSize="10sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/providerButton"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:textAllCaps="false"
-                        android:textColor="@color/ultron_text_primary"
-                        app:cornerRadius="10dp"
-                        app:strokeColor="@color/ultron_border" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/configureProvidersButton"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minWidth="0dp"
-                        android:paddingHorizontal="12dp"
-                        android:text="@string/ultron_model_button"
-                        android:textAllCaps="false"
-                        android:textColor="@color/ultron_cyan"
-                        app:cornerRadius="10dp"
-                        app:strokeColor="@color/ultron_border" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/visionWarningText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="@string/ultron_vision_warning"
-                    android:textColor="@color/ultron_warning"
-                    android:textSize="11sp"
-                    android:visibility="gone" />
-            </LinearLayout>
-
-            <!-- Safety Confirmation Banner -->
-            <LinearLayout
-                android:id="@+id/confirmationCard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_ultron_card"
-                android:orientation="vertical"
-                android:padding="12dp"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/ultron_confirmation_required"
-                    android:textColor="@color/ultron_warning"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/confirmationMessage"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:textColor="@color/ultron_text_primary"
-                    android:textSize="13sp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/confirmApproveButton"
-                        style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:text="@string/ultron_confirm_approve"
-                        android:textAllCaps="false"
-                        android:textColor="@color/ultron_bg"
-                        app:backgroundTint="@color/ultron_success"
-                        app:cornerRadius="10dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/confirmDenyButton"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:text="@string/ultron_confirm_deny"
-                        android:textAllCaps="false"
-                        android:textColor="@color/ultron_error"
-                        app:cornerRadius="10dp"
-                        app:strokeColor="@color/ultron_error" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- Agent Status & Current Action Card -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_ultron_card"
-                android:orientation="vertical"
-                android:padding="12dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:letterSpacing="0.08"
-                        android:text="@string/ultron_status_label"
-                        android:textColor="@color/ultron_text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/phaseBadge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_ultron_pill"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="3dp"
-                        android:text="IDLE"
-                        android:textColor="@color/ultron_cyan"
-                        android:textSize="10sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <ProgressBar
-                    android:id="@+id/stepProgress"
-                    style="@style/Widget.AppCompat.ProgressBar.Horizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="6dp"
-                    android:layout_marginTop="8dp"
-                    android:max="25"
-                    android:progress="0"
-                    android:progressBackgroundTint="@color/ultron_border"
-                    android:progressTint="@color/ultron_cyan" />
-
-                <TextView
-                    android:id="@+id/currentActionText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:fontFamily="monospace"
-                    android:text="@string/ultron_current_action_idle"
-                    android:textColor="@color/ultron_cyan"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/statusText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:accessibilityLiveRegion="polite"
-                    android:textColor="@color/ultron_text_primary"
-                    android:textSize="13sp"
-                    android:visibility="gone" />
-            </LinearLayout>
-
-            <!-- Command Input & Voice Engine -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_ultron_card"
-                android:orientation="vertical"
-                android:padding="12dp">
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/promptLayout"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/ultron_prompt_placeholder"
-                    app:boxStrokeColor="@color/ultron_cyan"
-                    app:hintTextColor="@color/ultron_text_secondary">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/promptInput"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="top|start"
-                        android:inputType="textCapSentences|textMultiLine"
-                        android:maxLength="4000"
-                        android:maxLines="5"
-                        android:minLines="2"
-                        android:textColor="@color/ultron_text_primary"
-                        android:textColorHint="@color/ultron_text_secondary" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <TextView
-                    android:id="@+id/voiceTranscriptText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:textColor="@color/ultron_cyan"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/voiceButton"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="48dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:text="@string/ultron_voice_listen"
-                        android:textAllCaps="false"
-                        android:textColor="@color/ultron_cyan"
-                        app:cornerRadius="12dp"
-                        app:icon="@drawable/ic_ultron_mic"
-                        app:iconTint="@color/ultron_cyan"
-                        app:strokeColor="@color/ultron_cyan" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/cancelVoiceButton"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:text="@string/ultron_voice_cancel"
-                        android:textAllCaps="false"
-                        android:textColor="@color/ultron_error"
-                        android:visibility="gone" />
-                </LinearLayout>
-
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/spokenFeedbackSwitch"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:checked="true"
-                    android:text="@string/ultron_voice_auto_run"
-                    android:textColor="@color/ultron_text_secondary"
-                    android:textSize="12sp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/runButton"
-                        style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="50dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:text="@string/ultron_run_agent"
-                        android:textAllCaps="false"
-                        android:textColor="@color/ultron_bg"
-                        android:textStyle="bold"
-                        app:backgroundTint="@color/ultron_cyan"
-                        app:cornerRadius="12dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/cancelButton"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="50dp"
-                        android:text="@string/ultron_stop_agent"
-                        android:textAllCaps="false"
-                        android:textColor="@color/ultron_error"
-                        android:visibility="gone"
-                        app:cornerRadius="12dp"
-                        app:strokeColor="@color/ultron_error" />
-                </LinearLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/accessibilityButton"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/local_agent_enable_accessibility"
-                    android:textAllCaps="false"
-                    android:textColor="@color/ultron_text_primary"
-                    android:visibility="gone"
-                    app:cornerRadius="10dp"
-                    app:strokeColor="@color/ultron_border" />
-            </LinearLayout>
-
-            <!-- Execution History Card -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_ultron_card"
-                android:orientation="vertical"
-                android:padding="12dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:letterSpacing="0.08"
-                        android:text="@string/ultron_history_title"
-                        android:textColor="@color/ultron_text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/clearHistoryButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:padding="4dp"
-                        android:text="@string/ultron_clear_history"
-                        android:textColor="@color/ultron_blue"
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/historyText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:fontFamily="monospace"
-                    android:lineSpacingExtra="4dp"
-                    android:text="@string/ultron_history_empty"
-                    android:textColor="@color/ultron_text_secondary"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/confirmDenyButton"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:text="@string/ultron_confirm_deny"
+                android:textAllCaps="false"
+                android:textColor="@color/ultron_signal_red"
+                app:cornerRadius="999dp"
+                app:strokeColor="@color/ultron_signal_red" />
         </LinearLayout>
-    </ScrollView>
+    </LinearLayout>
+
+    <!-- 2. Centerpiece Hero: Interactive 3D Dot-Matrix Globe -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <com.mobilerun.portal.ui.DotMatrixGlobeView
+            android:id="@+id/heroGlobeView"
+            android:layout_width="240dp"
+            android:layout_height="240dp"
+            android:clickable="true"
+            android:contentDescription="@string/ultron_voice_listen"
+            android:focusable="true" />
+
+        <TextView
+            android:id="@+id/phaseBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.18"
+            android:text="@string/ultron_hero_idle"
+            android:textColor="@color/ultron_text_primary"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:accessibilityLiveRegion="polite"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:gravity="center"
+            android:maxLines="2"
+            android:textColor="@color/ultron_text_secondary"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/stepProgress"
+            style="@style/Widget.AppCompat.ProgressBar.Horizontal"
+            android:layout_width="160dp"
+            android:layout_height="2dp"
+            android:layout_marginTop="12dp"
+            android:max="25"
+            android:progress="0"
+            android:progressBackgroundTint="@color/ultron_border"
+            android:progressTint="@color/ultron_signal_red"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/voiceTranscriptText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:maxLines="2"
+            android:textColor="@color/ultron_text_primary"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- 3. Single Sleek Provider/Model Pill (Model + Backup + Manglish toggle) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_ultron_pill"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp">
+
+        <TextView
+            android:id="@+id/providerButton"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:ellipsize="end"
+            android:focusable="true"
+            android:fontFamily="monospace"
+            android:gravity="center_vertical"
+            android:maxLines="1"
+            android:text="@string/ultron_pill_model_none"
+            android:textColor="@color/ultron_text_primary"
+            android:textSize="11sp" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="18dp"
+            android:layout_marginHorizontal="10dp"
+            android:background="@color/ultron_border" />
+
+        <TextView
+            android:id="@+id/backupButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="monospace"
+            android:gravity="center_vertical"
+            android:letterSpacing="0.06"
+            android:text="@string/ultron_pill_backup"
+            android:textColor="@color/ultron_text_secondary"
+            android:textSize="10sp" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="18dp"
+            android:layout_marginHorizontal="10dp"
+            android:background="@color/ultron_border" />
+
+        <TextView
+            android:id="@+id/manglishToggle"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="monospace"
+            android:gravity="center_vertical"
+            android:letterSpacing="0.06"
+            android:text="@string/ultron_pill_manglish"
+            android:textColor="@color/ultron_text_secondary"
+            android:textSize="10sp" />
+    </LinearLayout>
+
+    <!-- 4. Clean Command Input Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:background="@drawable/bg_ultron_card"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="8dp">
+
+        <EditText
+            android:id="@+id/promptInput"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:hint="@string/ultron_prompt_placeholder"
+            android:imeOptions="actionSend"
+            android:inputType="textCapSentences"
+            android:maxLength="4000"
+            android:maxLines="1"
+            android:textColor="@color/ultron_text_primary"
+            android:textColorHint="@color/ultron_text_secondary"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/voiceButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/ultron_voice_listen"
+            android:padding="8dp"
+            android:src="@drawable/ic_ultron_mic"
+            app:tint="@color/ultron_text_primary" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/runButton"
+            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:fontFamily="monospace"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="16dp"
+            android:text="@string/ultron_run_agent"
+            android:textAllCaps="false"
+            android:textColor="@color/ultron_bg"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/ultron_accent"
+            app:cornerRadius="12dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/cancelButton"
+            style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:fontFamily="monospace"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="16dp"
+            android:text="@string/ultron_stop_agent"
+            android:textAllCaps="false"
+            android:textColor="@color/ultron_text_primary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:backgroundTint="@color/ultron_signal_red"
+            app:cornerRadius="12dp" />
+    </LinearLayout>
+
+    <!-- 5. Expandable Bottom Sheet Handle for History & Settings -->
+    <LinearLayout
+        android:id="@+id/drawerHandle"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="8dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <View
+            android:layout_width="36dp"
+            android:layout_height="3dp"
+            android:background="@color/ultron_border" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.14"
+            android:text="@string/ultron_drawer_handle"
+            android:textColor="@color/ultron_text_secondary"
+            android:textSize="9sp" />
+    </LinearLayout>
+
 </LinearLayout>

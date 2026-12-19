@@ -30,6 +30,25 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Cache persistent debug keystore
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ultron-debug-keystore-v1
+
+      - name: Ensure persistent debug keystore exists
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        run: |
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            mkdir -p "$HOME/.android"
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Resolve version
         id: version
         run: |
