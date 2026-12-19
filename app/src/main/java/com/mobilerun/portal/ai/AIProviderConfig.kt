@@ -1,5 +1,7 @@
 package com.mobilerun.portal.ai
 
+import org.json.JSONObject
+
 enum class AIProviderType(val label: String) {
     GEMINI("Google Gemini"),
     OPENROUTER("OpenRouter"),

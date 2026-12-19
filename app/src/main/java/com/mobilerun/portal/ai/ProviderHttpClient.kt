@@ -102,7 +102,7 @@ abstract class ProviderHttpClient(
                     JSONObject()
                         .put("name", tool.name)
                         .put("description", tool.description)
-                        .put("parameters", tool.parameters),
+                        .put("parameters", tool.parameters as Any),
                 ),
             )
         }
@@ -199,6 +199,7 @@ abstract class ProviderHttpClient(
     }
 
     companion object {
+        @JvmStatic
         protected val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }
