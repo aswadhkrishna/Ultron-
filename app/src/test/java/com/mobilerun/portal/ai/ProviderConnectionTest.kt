@@ -1,36 +1,42 @@
 package com.mobilerun.portal.ai
 
-import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.InetSocketAddress
 import java.net.ServerSocket
-import java.nio.charset.StandardCharsets
 
 class ProviderConnectionTest {
     @Test
     fun geminiConnectionRequiresGeneratedContentAndFiltersModels() {
         var apiKeyHeader: String? = null
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/v1beta/models") { exchange ->
-            apiKeyHeader = exchange.requestHeaders.getFirst("x-goog-api-key")
-            respond(
-                exchange,
-                200,
-                """{"models":[{"name":"models/gemini-test","displayName":"Gemini Test","description":"Example","supportedGenerationMethods":["generateContent"]},{"name":"models/embedding","supportedGenerationMethods":["embedContent"]}]}""",
-            )
-        }
-        server.createContext("/v1beta/models/gemini-test:generateContent") { exchange ->
-            apiKeyHeader = exchange.requestHeaders.getFirst("x-goog-api-key")
-            respond(
-                exchange,
-                200,
-                """{"candidates":[{"content":{"parts":[{"text":"OK"}]}}]}""",
-            )
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when (request.path?.substringBefore('?')) {
+                    "/v1beta/models" -> {
+                        apiKeyHeader = request.getHeader("x-goog-api-key")
+                        jsonResponse(
+                            200,
+                            """{"models":[{"name":"models/gemini-test","displayName":"Gemini Test","description":"Example","supportedGenerationMethods":["generateContent"]},{"name":"models/embedding","supportedGenerationMethods":["embedContent"]}]}""",
+                        )
+                    }
+                    "/v1beta/models/gemini-test:generateContent" -> {
+                        apiKeyHeader = request.getHeader("x-goog-api-key")
+                        jsonResponse(
+                            200,
+                            """{"candidates":[{"content":{"parts":[{"text":"OK"}]}}]}""",
+                        )
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
         }
         server.start()
         try {
@@ -38,7 +44,7 @@ class ProviderConnectionTest {
                 AIProviderType.GEMINI,
                 modelId = "gemini-test",
             )
-            val provider = GeminiProvider(apiBaseUrl = "http://127.0.0.1:${server.address.port}")
+            val provider = GeminiProvider(apiBaseUrl = "http://127.0.0.1:${server.port}")
             val models = runBlocking {
                 provider.listModels(config, AIProviderSecrets("gemini-secret"))
             }
@@ -52,26 +58,30 @@ class ProviderConnectionTest {
             assertTrue(result is AIConnectionResult.Success)
             assertEquals("gemini-secret", apiKeyHeader)
         } finally {
-            server.stop(0)
+            server.shutdown()
         }
     }
 
     @Test
     fun openRouterLoadsModelsFromItsConfiguredApiBase() {
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/api/v1/models") { exchange ->
-            respond(
-                exchange,
-                200,
-                """{"data":[{"id":"provider/model","name":"Model Display Name","description":"Available model"}]}""",
-            )
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when (request.path?.substringBefore('?')) {
+                    "/api/v1/models" -> jsonResponse(
+                        200,
+                        """{"data":[{"id":"provider/model","name":"Model Display Name","description":"Available model"}]}""",
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
         }
         server.start()
         try {
             val config = AIProviderManager.newProvider(
                 AIProviderType.OPENROUTER,
                 modelId = "provider/model",
-                baseUrl = "http://127.0.0.1:${server.address.port}/api/v1",
+                baseUrl = "http://127.0.0.1:${server.port}/api/v1",
             )
             val models = runBlocking {
                 OpenRouterProvider().listModels(config, AIProviderSecrets("router-key"))
@@ -81,7 +91,7 @@ class ProviderConnectionTest {
                 models.single(),
             )
         } finally {
-            server.stop(0)
+            server.shutdown()
         }
     }
 
@@ -90,13 +100,11 @@ class ProviderConnectionTest {
         var authorization: String? = null
         var customHeader: String? = null
         var requestModel: String? = null
-        val server = server { exchange ->
-            authorization = exchange.requestHeaders.getFirst("Authorization")
-            customHeader = exchange.requestHeaders.getFirst("X-Client")
-            requestModel = JSONObject(
-                String(exchange.requestBody.readBytes(), StandardCharsets.UTF_8),
-            ).getString("model")
-            respond(exchange, 200, """{"choices":[{"message":{"content":"OK"}}]}""")
+        val server = server { request ->
+            authorization = request.getHeader("Authorization")
+            customHeader = request.getHeader("X-Client")
+            requestModel = JSONObject(request.body.readUtf8()).getString("model")
+            jsonResponse(200, """{"choices":[{"message":{"content":"OK"}}]}""")
         }
         try {
             val config = config(server)
@@ -111,7 +119,7 @@ class ProviderConnectionTest {
             assertEquals("ultron", customHeader)
             assertEquals("test-model", requestModel)
         } finally {
-            server.stop(0)
+            server.shutdown()
         }
     }
 
@@ -122,8 +130,8 @@ class ProviderConnectionTest {
             429 to "quota or rate limit",
         ).forEach { (code, expected) ->
             val secret = "sensitive-test-token"
-            val server = server { exchange ->
-                respond(exchange, code, """{"error":{"message":"token $secret rejected"}}""")
+            val server = server {
+                jsonResponse(code, """{"error":{"message":"token $secret rejected"}}""")
             }
             try {
                 val result = runBlocking {
@@ -134,7 +142,7 @@ class ProviderConnectionTest {
                 assertTrue(message.contains(expected, ignoreCase = true))
                 assertFalse(message.contains(secret))
             } finally {
-                server.stop(0)
+                server.shutdown()
             }
         }
     }
@@ -144,15 +152,14 @@ class ProviderConnectionTest {
         var auth: String? = null
         var toolSchemaType: String? = null
         var imageUrl: String? = null
-        val server = server { exchange ->
-            auth = exchange.requestHeaders.getFirst("Authorization")
-            val requestBody = JSONObject(String(exchange.requestBody.readBytes(), StandardCharsets.UTF_8))
+        val server = server { request ->
+            auth = request.getHeader("Authorization")
+            val requestBody = JSONObject(request.body.readUtf8())
             val userParts = requestBody.getJSONArray("messages").getJSONObject(1).getJSONArray("content")
             imageUrl = userParts.getJSONObject(1).getJSONObject("image_url").getString("url")
             toolSchemaType = requestBody.getJSONArray("tools")
                 .getJSONObject(0).getJSONObject("function").getJSONObject("parameters").getString("type")
-            respond(
-                exchange,
+            jsonResponse(
                 200,
                 """{"choices":[{"message":{"tool_calls":[{"id":"call-1","type":"function","function":{"name":"tap","arguments":"{\"x\":10,\"y\":20}"}}]}}]}""",
             )
@@ -167,12 +174,12 @@ class ProviderConnectionTest {
                 )
             }
             assertEquals("Bearer private-key", auth)
-            assertEquals("OBJECT", toolSchemaType)
+            assertEquals("object", toolSchemaType)
             assertTrue(imageUrl.orEmpty().startsWith("data:image/jpeg;base64,"))
             assertEquals("tap", response.toolCalls.single().name)
             assertEquals(10, response.toolCalls.single().arguments.getInt("x"))
         } finally {
-            server.stop(0)
+            server.shutdown()
         }
     }
 
@@ -180,22 +187,28 @@ class ProviderConnectionTest {
     fun geminiUsesItsFunctionSchemaAndParsesFunctionCalls() {
         var apiKeyHeader: String? = null
         var schemaType: String? = null
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/v1beta/models/gemini-test:generateContent") { exchange ->
-            apiKeyHeader = exchange.requestHeaders.getFirst("x-goog-api-key")
-            val requestBody = JSONObject(String(exchange.requestBody.readBytes(), StandardCharsets.UTF_8))
-            schemaType = requestBody.getJSONArray("tools")
-                .getJSONObject(0).getJSONArray("functionDeclarations")
-                .getJSONObject(0).getJSONObject("parameters").getString("type")
-            respond(
-                exchange,
-                200,
-                """{"candidates":[{"content":{"parts":[{"functionCall":{"name":"finish","args":{"summary":"Done"}}}]}}]}""",
-            )
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when (request.path?.substringBefore('?')) {
+                    "/v1beta/models/gemini-test:generateContent" -> {
+                        apiKeyHeader = request.getHeader("x-goog-api-key")
+                        val requestBody = JSONObject(request.body.readUtf8())
+                        schemaType = requestBody.getJSONArray("tools")
+                            .getJSONObject(0).getJSONArray("functionDeclarations")
+                            .getJSONObject(0).getJSONObject("parameters").getString("type")
+                        jsonResponse(
+                            200,
+                            """{"candidates":[{"content":{"parts":[{"functionCall":{"name":"finish","args":{"summary":"Done"}}}]}}]}""",
+                        )
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
         }
         server.start()
         try {
-            val provider = GeminiProvider(apiBaseUrl = "http://127.0.0.1:${server.address.port}")
+            val provider = GeminiProvider(apiBaseUrl = "http://127.0.0.1:${server.port}")
             val response = runBlocking {
                 provider.completeWithTools(
                     AIProviderManager.newProvider(AIProviderType.GEMINI, modelId = "gemini-test"),
@@ -208,14 +221,14 @@ class ProviderConnectionTest {
             assertEquals("finish", response.toolCalls.single().name)
             assertEquals("Done", response.toolCalls.single().arguments.getString("summary"))
         } finally {
-            server.stop(0)
+            server.shutdown()
         }
     }
 
     @Test
     fun invalidCompletionAndNetworkFailureAreNotReportedAsSuccess() {
-        val server = server { exchange ->
-            respond(exchange, 200, """{"choices":[]}""")
+        val server = server {
+            jsonResponse(200, """{"choices":[]}""")
         }
         try {
             val result = runBlocking {
@@ -224,7 +237,7 @@ class ProviderConnectionTest {
             assertTrue(result is AIConnectionResult.Failure)
             assertTrue((result as AIConnectionResult.Failure).message.contains("no completion"))
         } finally {
-            server.stop(0)
+            server.shutdown()
         }
 
         val closedPort = ServerSocket(0).use { it.localPort }
@@ -240,24 +253,29 @@ class ProviderConnectionTest {
         assertTrue((failed as AIConnectionResult.Failure).message.contains("Could not reach"))
     }
 
-    private fun config(server: HttpServer) = AIProviderManager.newProvider(
+    private fun config(server: MockWebServer) = AIProviderManager.newProvider(
         AIProviderType.CUSTOM_OPENAI,
-        baseUrl = "http://127.0.0.1:${server.address.port}/v1",
+        baseUrl = "http://127.0.0.1:${server.port}/v1",
         modelId = "test-model",
     )
 
-    private fun server(handler: (com.sun.net.httpserver.HttpExchange) -> Unit): HttpServer {
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/v1/chat/completions") { exchange -> handler(exchange) }
+    private fun server(handler: (RecordedRequest) -> MockResponse): MockWebServer {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return if (request.path?.substringBefore('?') == "/v1/chat/completions") {
+                    handler(request)
+                } else {
+                    MockResponse().setResponseCode(404)
+                }
+            }
+        }
         server.start()
         return server
     }
 
-    private fun respond(exchange: com.sun.net.httpserver.HttpExchange, code: Int, body: String) {
-        exchange.requestBody.use { it.readBytes() }
-        val bytes = body.toByteArray(StandardCharsets.UTF_8)
-        exchange.responseHeaders.add("Content-Type", "application/json")
-        exchange.sendResponseHeaders(code, bytes.size.toLong())
-        exchange.responseBody.use { it.write(bytes) }
-    }
+    private fun jsonResponse(code: Int, body: String): MockResponse = MockResponse()
+        .setResponseCode(code)
+        .addHeader("Content-Type", "application/json")
+        .setBody(body)
 }

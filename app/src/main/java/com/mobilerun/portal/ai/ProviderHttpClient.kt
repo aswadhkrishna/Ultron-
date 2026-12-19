@@ -8,6 +8,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -249,7 +251,7 @@ class GeminiProvider(
         return try {
             require(secrets.apiKey.isNotBlank()) { "API key is required." }
             require(config.modelId.isNotBlank()) { "Model ID is required." }
-            val url = "${apiBaseUrl.trimEnd('/')}/v1beta/models/${android.net.Uri.encode(config.modelId)}:generateContent"
+            val url = "${apiBaseUrl.trimEnd('/')}/v1beta/models/${encodePathSegment(config.modelId)}:generateContent"
             val body = JSONObject().put(
                 "contents",
                 JSONArray().put(
@@ -315,7 +317,7 @@ class GeminiProvider(
             )
             .put("generationConfig", JSONObject().put("temperature", 0.1).put("maxOutputTokens", 256))
         val call = Request.Builder()
-            .url("${apiBaseUrl.trimEnd('/')}/v1beta/models/${android.net.Uri.encode(config.modelId)}:generateContent")
+            .url("${apiBaseUrl.trimEnd('/')}/v1beta/models/${encodePathSegment(config.modelId)}:generateContent")
             .header("x-goog-api-key", secrets.apiKey)
             .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
@@ -344,6 +346,9 @@ class GeminiProvider(
         }
         return result ?: throw AIProviderException("Gemini returned no action response.")
     }
+
+    private fun encodePathSegment(value: String): String =
+        URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
 
     private fun toGeminiSchema(schema: JSONObject): JSONObject = JSONObject().apply {
         schema.optString("type").takeIf(String::isNotBlank)?.let {
