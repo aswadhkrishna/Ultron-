@@ -29,6 +29,7 @@ import com.mobilerun.portal.core.StateRepository
 import com.mobilerun.portal.config.ConfigManager
 import com.mobilerun.portal.input.MobilerunKeyboardIME
 import com.mobilerun.portal.ui.overlay.OverlayManager
+import com.mobilerun.portal.ui.overlay.UltronOverlayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -212,6 +213,7 @@ class MobilerunAccessibilityService : AccessibilityService(), ConfigManager.Conf
     }
 
     private lateinit var overlayManager: OverlayManager
+    private lateinit var ultronOverlayManager: UltronOverlayManager
     private val screenBounds = Rect()
     private lateinit var configManager: ConfigManager
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -246,6 +248,7 @@ class MobilerunAccessibilityService : AccessibilityService(), ConfigManager.Conf
     override fun onCreate() {
         super.onCreate()
         overlayManager = OverlayManager(this)
+        ultronOverlayManager = UltronOverlayManager(this)
         refreshScreenBounds()
 
         // Initialize ConfigManager
@@ -614,6 +617,9 @@ class MobilerunAccessibilityService : AccessibilityService(), ConfigManager.Conf
         }
         return Rect(screenBounds)
     }
+
+    fun getUltronOverlayManager(): UltronOverlayManager? =
+        if (::ultronOverlayManager.isInitialized) ultronOverlayManager else null
 
     fun getActionDispatcher(): ActionDispatcher = actionDispatcher
 
@@ -1602,6 +1608,7 @@ class MobilerunAccessibilityService : AccessibilityService(), ConfigManager.Conf
         // connection is gone, and release the read-gate thread. (Do NOT do this
         // in onInterrupt — interrupt is not an unbind.)
         Log.d(TAG, "Accessibility service unbound")
+        if (::ultronOverlayManager.isInitialized) ultronOverlayManager.detach()
         endSkydive()
         if (instance === this) {
             instance = null
@@ -1613,6 +1620,7 @@ class MobilerunAccessibilityService : AccessibilityService(), ConfigManager.Conf
 
     override fun onDestroy() {
         super.onDestroy()
+        if (::ultronOverlayManager.isInitialized) ultronOverlayManager.detach()
         endSkydive()
         mainHandler.removeCallbacks(recordAudioRecheck)
         stopPeriodicUpdates()

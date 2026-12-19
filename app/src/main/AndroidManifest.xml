@@ -307,6 +307,22 @@
             android:exported="false" />
 
         <activity
+            android:name=".ui.overlay.UltronAssistActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/ultron_title"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Transparent"
+            android:turnScreenOn="true">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".ui.LocalAgentActivity"
             android:theme="@style/Theme.Mobilerun"
             android:exported="false" />

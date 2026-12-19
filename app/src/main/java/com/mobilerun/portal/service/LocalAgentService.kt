@@ -216,6 +216,18 @@ class LocalAgentService : Service() {
         runState.postValue(state)
         val notification = buildNotification(state)
         notificationManager.notify(NOTIFICATION_ID, notification)
+
+        val overlay = MobilerunAccessibilityService.getInstance()?.getUltronOverlayManager()
+        if (overlay != null && overlay.currentState != com.mobilerun.portal.ui.overlay.UltronOverlayState.HIDDEN) {
+            when (state) {
+                is LocalAgentRunState.Running -> overlay.showActing(state.currentAction.ifBlank { state.message })
+                is LocalAgentRunState.AwaitingConfirmation -> overlay.showResponding("Confirm: ${state.actionLabel}", speak = true, autoDismissMs = 0L)
+                is LocalAgentRunState.Completed -> overlay.showResponding(state.summary, speak = true)
+                is LocalAgentRunState.Failed -> overlay.showResponding(state.message, speak = true)
+                is LocalAgentRunState.Cancelled -> overlay.dismiss()
+                LocalAgentRunState.Idle -> Unit
+            }
+        }
     }
 
     private fun enterForeground() {

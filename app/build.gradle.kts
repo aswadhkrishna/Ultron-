@@ -89,6 +89,7 @@ dependencies {
     implementation(libs.mediapipe.tasks.audio)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.androidx.dynamicanimation)
     testImplementation(libs.junit)
     testImplementation(libs.json)
     testImplementation(libs.mockk)
