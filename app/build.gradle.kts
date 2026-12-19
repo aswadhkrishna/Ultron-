@@ -68,6 +68,16 @@ android {
             freeCompilerArgs += "-Xjvm-default=all"
         }
     }
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>.configureEach {
+        if (name.contains("Test") || name.contains("test")) {
+            kotlinOptions {
+                jvmTarget = "1.8"
+                freeCompilerArgs += "-Xjvm-default=all"
+                // Enable jdk.httpserver module for tests using com.sun.net.httpserver
+                jvmArgs = listOf("--add-modules", "jdk.httpserver")
+            }
+        }
+    }
     tasks.withType<Test> {
         jvmArgs("--add-modules", "jdk.httpserver")
     }
