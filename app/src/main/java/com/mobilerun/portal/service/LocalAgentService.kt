@@ -135,10 +135,13 @@ class LocalAgentService : Service() {
                         null
                     }
                 }
+                val manglishEnabled = getSharedPreferences(LocalAgentActivity.UI_PREFS, Context.MODE_PRIVATE)
+                    .getBoolean(LocalAgentActivity.KEY_MANGLISH_VOICE, false)
                 val engine = LocalAgentEngine(
                     provider = tester.providerFor(config.type),
                     deviceControl = LocalAgentDeviceControl(accessibilityService),
                     defaultIncludeImage = providerManager.isVisionFallbackEnabled,
+                    manglishVoiceEnabled = manglishEnabled,
                     backupProviderTarget = backupTarget,
                     confirmationHandler = { actionLabel, reason ->
                         val deferred = CompletableDeferred<Boolean>()
@@ -160,15 +163,23 @@ class LocalAgentService : Service() {
                         }
                     },
                 )
-                val (summary, history) = withTimeout(TASK_TIMEOUT_MS) {
-                    engine.runWithHistory(taskId, prompt, config, secrets) { progress ->
+                val result = withTimeout(TASK_TIMEOUT_MS) {
+                    engine.runWithDualChannel(taskId, prompt, config, secrets) { progress ->
                         latestStep = progress.step
                         latestHistory = progress.history
                         publish(progress)
                     }
                 }
-                latestHistory = history
-                publish(LocalAgentRunState.Completed(taskId, summary, history))
+                latestHistory = result.history
+                publish(
+                    LocalAgentRunState.Completed(
+                        taskId = taskId,
+                        summary = result.displayText,
+                        history = result.history,
+                        displayText = result.displayText,
+                        spokenText = result.spokenText,
+                    ),
+                )
             } catch (exception: TimeoutCancellationException) {
                 publish(LocalAgentRunState.Failed(taskId, getString(R.string.local_agent_timed_out), latestHistory))
             } catch (exception: CancellationException) {
@@ -222,7 +233,11 @@ class LocalAgentService : Service() {
             when (state) {
                 is LocalAgentRunState.Running -> overlay.showActing(state.currentAction.ifBlank { state.message })
                 is LocalAgentRunState.AwaitingConfirmation -> overlay.showResponding("Confirm: ${state.actionLabel}", speak = true, autoDismissMs = 0L)
-                is LocalAgentRunState.Completed -> overlay.showResponding(state.summary, speak = true)
+                is LocalAgentRunState.Completed -> overlay.showResponding(
+                    message = state.displayText,
+                    spokenText = state.spokenText,
+                    speak = true,
+                )
                 is LocalAgentRunState.Failed -> overlay.showResponding(state.message, speak = true)
                 is LocalAgentRunState.Cancelled -> overlay.dismiss()
                 LocalAgentRunState.Idle -> Unit

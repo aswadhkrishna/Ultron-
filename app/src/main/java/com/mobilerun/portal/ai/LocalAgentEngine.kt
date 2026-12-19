@@ -26,6 +26,12 @@ data class ExecutionStepRecord(
     val timestampMs: Long = System.currentTimeMillis(),
 )
 
+data class LocalAgentTaskResult(
+    val displayText: String,
+    val spokenText: String,
+    val history: List<ExecutionStepRecord>,
+)
+
 sealed class LocalAgentRunState {
     object Idle : LocalAgentRunState()
     data class Running(
@@ -51,6 +57,8 @@ sealed class LocalAgentRunState {
         val taskId: String,
         val summary: String,
         val history: List<ExecutionStepRecord> = emptyList(),
+        val displayText: String = summary,
+        val spokenText: String = summary,
     ) : LocalAgentRunState()
     data class Failed(
         val taskId: String,
@@ -120,6 +128,7 @@ class LocalAgentEngine(
     private val settleDelayMs: Long = DEFAULT_SETTLE_DELAY_MS,
     private val stepPacingDelayMs: Long = DEFAULT_STEP_PACING_DELAY_MS,
     private val defaultIncludeImage: Boolean = false,
+    private val manglishVoiceEnabled: Boolean = false,
     private val backupProviderTarget: AIProviderTarget? = null,
     private val confirmationHandler: (suspend (actionLabel: String, reason: String) -> Boolean)? = null,
 ) {
@@ -144,13 +153,24 @@ class LocalAgentEngine(
         secrets: AIProviderSecrets,
         onProgress: (LocalAgentRunState.Running) -> Unit,
     ): Pair<String, List<ExecutionStepRecord>> {
+        val result = runWithDualChannel(taskId, prompt, config, secrets, onProgress)
+        return result.displayText to result.history
+    }
+
+    suspend fun runWithDualChannel(
+        taskId: String,
+        prompt: String,
+        config: AIProviderConfig,
+        secrets: AIProviderSecrets,
+        onProgress: (LocalAgentRunState.Running) -> Unit,
+    ): LocalAgentTaskResult {
         require(prompt.isNotBlank()) { "Task prompt is required." }
         val history = mutableListOf<ExecutionStepRecord>()
 
         // 0. Local Fast-Path Router (0 API calls for direct single-step intents)
         val installedApps = runCatching { deviceControl.getInstalledApps() }.getOrDefault(emptyList())
         when (val fastRoute = LocalFastPathRouter.route(prompt, installedApps)) {
-            is FastPathRoute.Cancel -> return "Command cancelled." to history.toList()
+            is FastPathRoute.Cancel -> return LocalAgentTaskResult("Command cancelled.", "Command cancelled.", history.toList())
             is FastPathRoute.Action -> {
                 onProgress(
                     LocalAgentRunState.Running(
@@ -176,7 +196,8 @@ class LocalAgentEngine(
                 if (!outcome.success) {
                     throw AIProviderException(outcome.message)
                 }
-                return outcome.message.ifBlank { fastRoute.summary } to history.toList()
+                val text = outcome.message.ifBlank { fastRoute.summary }
+                return LocalAgentTaskResult(text, text, history.toList())
             }
             is FastPathRoute.None -> Unit
         }
@@ -304,22 +325,25 @@ class LocalAgentEngine(
 
             if (action is LocalAgentAction.Finish) {
                 val summary = action.summary.ifBlank { if (action.success) "Task completed." else "Task could not be completed." }
+                val displayText = action.displayText.ifBlank { summary }
+                val spokenText = action.spokenText.ifBlank { displayText }
                 history += ExecutionStepRecord(
                     step = step,
                     actionName = action.humanLabel(),
-                    detail = summary,
+                    detail = displayText,
                     verified = action.success,
-                    message = summary,
+                    message = displayText,
                     screenPackage = beforePkg,
                 )
                 if (!action.success) {
-                    throw AIProviderException(summary)
+                    throw AIProviderException(displayText)
                 }
-                return summary to history.toList()
+                return LocalAgentTaskResult(displayText, spokenText, history.toList())
             }
 
             if (action is LocalAgentAction.AskUser) {
-                return "Waiting for user input: ${action.question}" to history.toList()
+                val msg = "Waiting for user input: ${action.question}"
+                return LocalAgentTaskResult(msg, action.question, history.toList())
             }
 
             // Guard against stuck infinite loops
@@ -453,6 +477,11 @@ class LocalAgentEngine(
         appendLine("- If an app is not installed or an action cannot succeed, call finish with success=false and explain clearly.")
         appendLine("- If an action did not change the screen, choose a different action.")
         appendLine("- Ask the user via ask_user if the command is ambiguous or risky.")
+        if (manglishVoiceEnabled) {
+            appendLine("- When calling finish, set display_text to crisp concise English for the screen, and spoken_text to natural conversational Manglish (Malayalam Unicode script mixed with English tech words like Instagram, Settings, Battery, e.g. \"ബ്രോ, Instagram open ആക്കിയിട്ടുണ്ട്.\").")
+        } else {
+            appendLine("- When calling finish, set display_text to crisp concise English and spoken_text to a natural spoken English sentence.")
+        }
         if (!includeImage) {
             appendLine("- No screenshot is attached (text-only mode). Rely on the structured UI elements below.")
         }

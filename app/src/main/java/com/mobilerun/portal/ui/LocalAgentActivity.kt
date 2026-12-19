@@ -82,7 +82,17 @@ class LocalAgentActivity : AppCompatActivity() {
         window.navigationBarColor = ContextCompat.getColor(this, R.color.ultron_bg)
 
         providerManager = AIProviderManager(this)
-        voiceEngine = VoiceCommandEngine(this) { state -> runOnUiThread { renderVoiceState(state) } }
+        voiceEngine = VoiceCommandEngine(
+            context = this,
+            onState = { state -> runOnUiThread { renderVoiceState(state) } },
+            onSpeakingStateChanged = { speaking ->
+                runOnUiThread {
+                    binding.heroGlobeView.setPulseMode(speaking || isVoiceListening || LocalAgentService.isRunning())
+                    binding.heroGlobeView.setAudioLevel(if (speaking) 0.55f else 0f)
+                }
+            },
+        )
+        voiceEngine.setManglishMode(isManglishEnabled())
         voiceEngine.initTts()
 
         binding.backButton.setOnClickListener { finish() }
@@ -372,6 +382,17 @@ class LocalAgentActivity : AppCompatActivity() {
     private fun toggleManglishVoice() {
         val enabled = !isManglishEnabled()
         uiPrefs.edit().putBoolean(KEY_MANGLISH_VOICE, enabled).apply()
+        voiceEngine.setManglishMode(enabled)
+        if (enabled && voiceEngine.isMalayalamVoiceMissing) {
+            AlertDialog.Builder(this)
+                .setTitle("Malayalam Voice Data")
+                .setMessage("ml-IN TTS voice data is missing. Falling back to en-IN. Install Malayalam voice data now?")
+                .setPositiveButton("Install") { _, _ ->
+                    runCatching { startActivity(VoiceCommandEngine.installTtsDataIntent()) }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
         renderManglishToggle()
     }
 
@@ -494,9 +515,9 @@ class LocalAgentActivity : AppCompatActivity() {
                 binding.phaseBadge.text = ExecutionPhase.COMPLETED.label
                 binding.phaseBadge.setTextColor(ContextCompat.getColor(this, R.color.ultron_text_primary))
                 binding.stepProgress.visibility = View.GONE
-                val summary = state.summary.ifBlank { getString(R.string.local_agent_completed) }
+                val summary = state.displayText.ifBlank { getString(R.string.local_agent_completed) }
                 showStatus(summary)
-                speakOnce(state.taskId, summary)
+                speakOnce(state.taskId, state.spokenText.ifBlank { summary })
             }
             is LocalAgentRunState.Failed -> {
                 latestHistory = state.history

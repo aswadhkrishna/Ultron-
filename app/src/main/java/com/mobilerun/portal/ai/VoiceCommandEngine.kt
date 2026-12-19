@@ -7,7 +7,32 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
+
+data class TtsLocaleChoice(
+    val locale: Locale,
+    val missingMalayalamData: Boolean = false,
+)
+
+object TtsLocaleSelector {
+    val MALAYALAM_INDIA: Locale = Locale("ml", "IN")
+    val ENGLISH_INDIA: Locale = Locale("en", "IN")
+
+    fun select(
+        manglishEnabled: Boolean,
+        mlInAvailable: Boolean,
+        enInAvailable: Boolean = true,
+        defaultLocale: Locale = Locale.getDefault(),
+    ): TtsLocaleChoice {
+        if (!manglishEnabled) return TtsLocaleChoice(defaultLocale, missingMalayalamData = false)
+        return when {
+            mlInAvailable -> TtsLocaleChoice(MALAYALAM_INDIA, missingMalayalamData = false)
+            enInAvailable -> TtsLocaleChoice(ENGLISH_INDIA, missingMalayalamData = true)
+            else -> TtsLocaleChoice(defaultLocale, missingMalayalamData = true)
+        }
+    }
+}
 
 /**
  * Normalizes voice transcripts before forwarding them to the autonomous planner.
@@ -46,30 +71,84 @@ sealed class VoiceState {
 class VoiceCommandEngine(
     private val context: Context,
     private val onState: (VoiceState) -> Unit,
+    private val onSpeakingStateChanged: ((Boolean) -> Unit)? = null,
 ) {
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var active = false
+    private var manglishEnabled = false
+    var isMalayalamVoiceMissing: Boolean = false
+        private set
 
     val isAvailable: Boolean
         get() = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+
+    fun setManglishMode(enabled: Boolean) {
+        manglishEnabled = enabled
+        applyTtsLocale()
+    }
 
     fun initTts() {
         if (tts != null) return
         tts = TextToSpeech(context.applicationContext) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) {
-                runCatching { tts?.language = Locale.getDefault() }
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        onSpeakingStateChanged?.invoke(true)
+                    }
+
+                    override fun onDone(utteranceId: String?) {
+                        onSpeakingStateChanged?.invoke(false)
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        onSpeakingStateChanged?.invoke(false)
+                    }
+
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        onSpeakingStateChanged?.invoke(false)
+                    }
+                })
+                applyTtsLocale()
             }
         }
     }
 
-    fun speak(message: String) {
-        if (!ttsReady || message.isBlank()) return
+    private fun applyTtsLocale() {
+        val engine = tts ?: return
+        if (!ttsReady) return
         runCatching {
-            tts?.speak(message.take(280), TextToSpeech.QUEUE_FLUSH, null, "ultron-${System.nanoTime()}")
+            val mlStatus = engine.isLanguageAvailable(TtsLocaleSelector.MALAYALAM_INDIA)
+            val enStatus = engine.isLanguageAvailable(TtsLocaleSelector.ENGLISH_INDIA)
+            val mlAvailable = mlStatus >= TextToSpeech.LANG_AVAILABLE
+            val enAvailable = enStatus >= TextToSpeech.LANG_AVAILABLE
+            val choice = TtsLocaleSelector.select(
+                manglishEnabled = manglishEnabled,
+                mlInAvailable = mlAvailable,
+                enInAvailable = enAvailable,
+            )
+            isMalayalamVoiceMissing = choice.missingMalayalamData
+            engine.language = choice.locale
         }
+    }
+
+    fun speak(message: String) {
+        if (!ttsReady || message.isBlank()) {
+            onSpeakingStateChanged?.invoke(false)
+            return
+        }
+        applyTtsLocale()
+        runCatching {
+            tts?.speak(message.take(360), TextToSpeech.QUEUE_FLUSH, null, "ultron-${System.nanoTime()}")
+        }
+    }
+
+    companion object {
+        fun installTtsDataIntent(): Intent =
+            Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     fun startListening() {

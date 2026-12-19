@@ -133,7 +133,12 @@ class UltronOverlayManager(
         }
     }
 
-    fun showResponding(message: String, speak: Boolean = true, autoDismissMs: Long = AUTO_DISMISS_MS) {
+    fun showResponding(
+        message: String,
+        spokenText: String = message,
+        speak: Boolean = true,
+        autoDismissMs: Long = AUTO_DISMISS_MS,
+    ) {
         mainHandler.post {
             cancelAutoDismiss()
             stopVoiceCapture()
@@ -151,26 +156,52 @@ class UltronOverlayManager(
             backdrop.animate().alpha(1f).setDuration(220L).start()
 
             val dm = service.resources.displayMetrics
-            val compactScale = (ORB_SIZE_DP * 1.3f / HERO_SIZE_DP).coerceIn(0.2f, 1f)
-            val dockX = dm.widthPixels * 0.5f - (ORB_SIZE_DP * 1.3f * density * 0.5f) - (20f * density)
-            val dockY = -dm.heightPixels * 0.12f
+            val compactScale = (ORB_SIZE_DP * 1.2f / HERO_SIZE_DP).coerceIn(0.2f, 1f)
+            val dockX = dm.widthPixels * 0.5f - (ORB_SIZE_DP * 1.2f * density * 0.5f) - (16f * density)
+            val dockY = -dm.heightPixels * 0.14f
 
             globe.setPulseMode(false)
-            globe.setAudioLevel(if (speak) 0.4f else 0.05f)
+            globe.setAudioLevel(if (speak) 0.35f else 0.05f)
             springTo(globe, DynamicAnimation.SCALE_X, compactScale)
             springTo(globe, DynamicAnimation.SCALE_Y, compactScale)
             springTo(globe, DynamicAnimation.TRANSLATION_X, dockX)
             springTo(globe, DynamicAnimation.TRANSLATION_Y, dockY)
 
+            // Left-aligned editorial English response text (never overlaps docked globe)
+            val sideMargin = (20f * density).toInt()
+            val rightReserve = ((ORB_SIZE_DP * 1.2f + 36f) * density).toInt()
+            (caption.layoutParams as? FrameLayout.LayoutParams)?.apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                leftMargin = sideMargin
+                rightMargin = rightReserve
+                topMargin = (-42f * density).toInt()
+                caption.layoutParams = this
+            }
+            caption.gravity = Gravity.START
             caption.visibility = View.VISIBLE
             caption.text = "ULTRON"
             caption.setTextColor(COLOR_TEXT_PRIMARY)
 
+            (transcript.layoutParams as? FrameLayout.LayoutParams)?.apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                leftMargin = sideMargin
+                rightMargin = rightReserve
+                topMargin = (8f * density).toInt()
+                transcript.layoutParams = this
+            }
+            transcript.gravity = Gravity.START
             transcript.visibility = View.VISIBLE
-            transcript.text = message.take(320)
+            transcript.text = message.take(360)
 
-            if (speak && message.isNotBlank()) {
-                ensureVoiceEngine().speak(message)
+            val manglishEnabled = service.getSharedPreferences(
+                com.mobilerun.portal.ui.LocalAgentActivity.UI_PREFS,
+                android.content.Context.MODE_PRIVATE,
+            ).getBoolean(com.mobilerun.portal.ui.LocalAgentActivity.KEY_MANGLISH_VOICE, false)
+            val engine = ensureVoiceEngine()
+            engine.setManglishMode(manglishEnabled)
+
+            if (speak && spokenText.isNotBlank()) {
+                engine.speak(spokenText)
             }
 
             if (autoDismissMs > 0L) {
@@ -362,9 +393,16 @@ class UltronOverlayManager(
 
     private fun ensureVoiceEngine(): VoiceCommandEngine {
         voiceEngine?.let { return it }
-        val engine = VoiceCommandEngine(service) { voiceState ->
-            mainHandler.post { handleVoiceState(voiceState) }
-        }
+        val engine = VoiceCommandEngine(
+            context = service,
+            onState = { voiceState -> mainHandler.post { handleVoiceState(voiceState) } },
+            onSpeakingStateChanged = { speaking ->
+                mainHandler.post {
+                    globeView?.setPulseMode(speaking || state == UltronOverlayState.LISTENING || state == UltronOverlayState.ACTING)
+                    globeView?.setAudioLevel(if (speaking) 0.55f else 0f)
+                }
+            },
+        )
         engine.initTts()
         voiceEngine = engine
         return engine
