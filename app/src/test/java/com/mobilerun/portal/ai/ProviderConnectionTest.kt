@@ -170,7 +170,7 @@ class ProviderConnectionTest {
                 CustomOpenAIProvider().completeWithTools(
                     config,
                     AIProviderSecrets("private-key"),
-                    AIChatRequest("Tap", "encoded-screen", LocalAgentTools.definitions),
+                    AIChatRequest("Tap", "encoded-screen", LocalAgentTools.definitions, includeImage = true),
                 )
             }
             assertEquals("Bearer private-key", auth)
