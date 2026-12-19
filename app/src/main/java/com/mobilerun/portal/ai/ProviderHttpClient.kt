@@ -17,12 +17,13 @@ import kotlin.coroutines.resumeWithException
 abstract class ProviderHttpClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .callTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(35, TimeUnit.SECONDS)
         .build(),
 ) : AIProvider {
     protected suspend fun executeRequest(
         request: Request,
+        secretToRedact: String? = null,
         parse: (String) -> Unit,
     ) = suspendCancellableCoroutine { continuation ->
         val call = client.newCall(request)
@@ -40,7 +41,7 @@ abstract class ProviderHttpClient(
                 try {
                     response.use {
                         val body = response.body?.string().orEmpty()
-                        if (!response.isSuccessful) throw errorFor(response.code)
+                        if (!response.isSuccessful) throw errorFor(response.code, body, secretToRedact)
                         parse(body)
                     }
                     if (continuation.isActive) continuation.resume(Unit)
@@ -78,24 +79,31 @@ abstract class ProviderHttpClient(
     ): Request {
         require(secrets.apiKey.isNotBlank()) { "API key is required." }
         require(request.tools.isNotEmpty()) { "At least one action tool is required." }
-        val content = JSONArray()
-            .put(JSONObject().put("type", "text").put("text", request.prompt))
-            .put(
-                JSONObject().put(
-                    "type",
-                    "image_url",
-                ).put(
-                    "image_url",
-                    JSONObject().put("url", "data:image/jpeg;base64,${request.screenshotBase64}"),
-                ),
-            )
+        val userContent: Any = if (request.includeImage && request.screenshotBase64.isNotBlank()) {
+            JSONArray()
+                .put(JSONObject().put("type", "text").put("text", request.prompt))
+                .put(
+                    JSONObject()
+                        .put("type", "image_url")
+                        .put(
+                            "image_url",
+                            JSONObject().put("url", "data:image/jpeg;base64,${request.screenshotBase64}"),
+                        ),
+                )
+        } else {
+            request.prompt
+        }
         val messages = JSONArray()
             .put(
                 JSONObject()
                     .put("role", "system")
-                    .put("content", "Use exactly one provided function per response. Never invent device actions."),
+                    .put(
+                        "content",
+                        "You are Ultron, an autonomous Android agent. Use exactly one provided function per response. " +
+                            "Prefer open_app to launch apps directly. Never invent unsupported actions.",
+                    ),
             )
-            .put(JSONObject().put("role", "user").put("content", content))
+            .put(JSONObject().put("role", "user").put("content", userContent))
         val tools = JSONArray()
         request.tools.forEach { tool ->
             tools.put(
@@ -114,7 +122,7 @@ abstract class ProviderHttpClient(
             .put("tools", tools)
             .put("tool_choice", "required")
             .put("temperature", 0.1)
-            .put("max_tokens", 256)
+            .put("max_tokens", MAX_TOOL_OUTPUT_TOKENS)
         return openAiRequest(url, secrets, body).build()
     }
 
@@ -132,7 +140,7 @@ abstract class ProviderHttpClient(
             val rawArguments = function.opt("arguments")
             val args = when (rawArguments) {
                 is JSONObject -> rawArguments
-                is String -> JSONObject(rawArguments)
+                is String -> if (rawArguments.isBlank()) JSONObject() else JSONObject(rawArguments)
                 else -> throw AIProviderException("The provider returned invalid action arguments.")
             }
             AIToolCall(name, args)
@@ -154,9 +162,9 @@ abstract class ProviderHttpClient(
             val body = JSONObject()
                 .put("model", config.modelId)
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with OK.")))
-                .put("max_tokens", 4)
+                .put("max_tokens", 8)
             val request = openAiRequest(url, secrets, body).build()
-            executeRequest(request) { requireCompletion(it) }
+            executeRequest(request, secrets.apiKey) { requireCompletion(it) }
             AIConnectionResult.Success("Connection successful.")
         } catch (exception: AIProviderException) {
             AIConnectionResult.Failure(exception.message ?: "Connection failed.")
@@ -165,12 +173,18 @@ abstract class ProviderHttpClient(
         }
     }
 
-    protected fun openAiModels(body: String): List<AIModel> {
+    protected fun openAiModels(body: String, parseVisionMeta: Boolean = false): List<AIModel> {
         val items = JSONObject(body).optJSONArray("data") ?: JSONArray()
         return (0 until items.length()).mapNotNull { index ->
             val item = items.optJSONObject(index) ?: return@mapNotNull null
             val id = item.optString("id").takeIf(String::isNotBlank) ?: return@mapNotNull null
-            AIModel(id, item.optString("name").takeIf(String::isNotBlank) ?: id, item.optString("description").takeIf(String::isNotBlank))
+            val visionFlag = if (parseVisionMeta) VisionCapabilityDetector.parseOpenRouterVisionFlag(item) else null
+            AIModel(
+                id = id,
+                name = item.optString("name").takeIf(String::isNotBlank) ?: id,
+                description = item.optString("description").takeIf(String::isNotBlank),
+                supportsVision = visionFlag,
+            )
         }
     }
 
@@ -187,20 +201,50 @@ abstract class ProviderHttpClient(
         if (!hasContent) throw AIProviderException("The provider returned no completion for this model.")
     }
 
-    private fun errorFor(code: Int): AIProviderException {
+    private fun errorFor(code: Int, body: String, secretToRedact: String?): AIProviderException {
+        if (code == 400 || code == 422) {
+            if (VisionCapabilityDetector.isVisionRejectionError(body)) {
+                return VisionUnsupportedException(
+                    "Visual automation requires a vision-capable model. The selected model rejected image input.",
+                )
+            }
+        }
+        val safeDetail = extractSafeErrorMessage(body, secretToRedact)
         val message = when (code) {
             401 -> "Authentication failed. Check the API key."
             403 -> "The provider denied access. Check the API key and account permissions."
             404 -> "Endpoint or model not found. Check the base URL and model ID."
             429 -> "Provider quota or rate limit exceeded. Check your plan and try again later."
-            400 -> "The provider rejected the request. Verify the model supports tool calling and images, and check its configuration."
+            400, 422 -> if (safeDetail != null) {
+                "The provider rejected the request: $safeDetail"
+            } else {
+                "The provider rejected the request. Verify the model supports tool calling and images."
+            }
             in 500..599 -> "The provider is temporarily unavailable (HTTP $code)."
-            else -> "Provider request failed (HTTP $code)."
+            else -> if (safeDetail != null) {
+                "Provider request failed (HTTP $code): $safeDetail"
+            } else {
+                "Provider request failed (HTTP $code)."
+            }
         }
         return AIProviderException(message)
     }
 
+    private fun extractSafeErrorMessage(body: String, secretToRedact: String?): String? {
+        if (body.isBlank()) return null
+        val raw = runCatching {
+            val json = JSONObject(body)
+            json.optJSONObject("error")?.optString("message")
+                ?.takeIf(String::isNotBlank)
+                ?: json.optString("message").takeIf(String::isNotBlank)
+        }.getOrNull() ?: return null
+        val sanitized = PrivacyRedactor.redactSecretsFromMessage(raw, secretToRedact)
+        return sanitized.replace('\n', ' ').take(180).takeIf(String::isNotBlank)
+    }
+
     companion object {
+        private const val MAX_TOOL_OUTPUT_TOKENS = 512
+
         @JvmStatic
         protected val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
@@ -209,8 +253,8 @@ abstract class ProviderHttpClient(
 class GeminiProvider(
     client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .callTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(35, TimeUnit.SECONDS)
         .build(),
     private val apiBaseUrl: String = AIProviderManager.GEMINI_BASE_URL,
 ) : ProviderHttpClient(client) {
@@ -224,7 +268,7 @@ class GeminiProvider(
             .get()
             .build()
         var models: List<AIModel> = emptyList()
-        executeRequest(request) { body ->
+        executeRequest(request, secrets.apiKey) { body ->
             val items = JSONObject(body).optJSONArray("models") ?: JSONArray()
             models = (0 until items.length()).mapNotNull { index ->
                 val item = items.optJSONObject(index) ?: return@mapNotNull null
@@ -234,10 +278,16 @@ class GeminiProvider(
                 }
                 val id = item.optString("name").removePrefix("models/")
                     .takeIf(String::isNotBlank) ?: return@mapNotNull null
+                val visionSupport = VisionCapabilityDetector.detectByModelId(AIProviderType.GEMINI, id)
                 AIModel(
                     id = id,
                     name = item.optString("displayName").takeIf(String::isNotBlank) ?: id,
                     description = item.optString("description").takeIf(String::isNotBlank),
+                    supportsVision = when (visionSupport) {
+                        VisionSupport.SUPPORTED -> true
+                        VisionSupport.TEXT_ONLY -> false
+                        VisionSupport.UNKNOWN -> null
+                    },
                 )
             }
         }
@@ -260,13 +310,13 @@ class GeminiProvider(
                         JSONArray().put(JSONObject().put("text", "Reply with OK.")),
                     ),
                 ),
-            ).put("generationConfig", JSONObject().put("maxOutputTokens", 4))
+            ).put("generationConfig", JSONObject().put("maxOutputTokens", 8))
             val request = Request.Builder()
                 .url(url)
                 .header("x-goog-api-key", secrets.apiKey)
                 .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
                 .build()
-            executeRequest(request) { response ->
+            executeRequest(request, secrets.apiKey) { response ->
                 val parts = JSONObject(response).optJSONArray("candidates")
                     ?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
                 if (parts?.optJSONObject(0)?.optString("text").isNullOrBlank()) {
@@ -298,7 +348,7 @@ class GeminiProvider(
             )
         }
         val parts = JSONArray().put(JSONObject().put("text", request.prompt))
-        if (request.screenshotBase64.isNotBlank()) {
+        if (request.includeImage && request.screenshotBase64.isNotBlank()) {
             parts.put(
                 JSONObject().put(
                     "inlineData",
@@ -315,14 +365,14 @@ class GeminiProvider(
                 "toolConfig",
                 JSONObject().put("functionCallingConfig", JSONObject().put("mode", "ANY")),
             )
-            .put("generationConfig", JSONObject().put("temperature", 0.1).put("maxOutputTokens", 256))
+            .put("generationConfig", JSONObject().put("temperature", 0.1).put("maxOutputTokens", 512))
         val call = Request.Builder()
             .url("${apiBaseUrl.trimEnd('/')}/v1beta/models/${encodePathSegment(config.modelId)}:generateContent")
             .header("x-goog-api-key", secrets.apiKey)
             .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
         var result: AIChatResponse? = null
-        executeRequest(call) { response ->
+        executeRequest(call, secrets.apiKey) { response ->
             val candidate = JSONObject(response).optJSONArray("candidates")?.optJSONObject(0)
                 ?: throw AIProviderException("Gemini returned no action candidate.")
             val responseParts = candidate.optJSONObject("content")?.optJSONArray("parts")
@@ -371,8 +421,8 @@ class GeminiProvider(
 class OpenRouterProvider(
     client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .callTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(35, TimeUnit.SECONDS)
         .build(),
 ) : ProviderHttpClient(client) {
     override val type = AIProviderType.OPENROUTER
@@ -384,7 +434,7 @@ class OpenRouterProvider(
             .header("Authorization", "Bearer ${secrets.apiKey}")
             .get().build()
         var models: List<AIModel> = emptyList()
-        executeRequest(request) { models = openAiModels(it) }
+        executeRequest(request, secrets.apiKey) { models = openAiModels(it, parseVisionMeta = true) }
         return models
     }
 
@@ -403,7 +453,7 @@ class OpenRouterProvider(
             "${config.baseUrl.trimEnd('/')}/chat/completions",
         )
         var result: AIChatResponse? = null
-        executeRequest(httpRequest) { result = parseOpenAiToolResponse(it) }
+        executeRequest(httpRequest, secrets.apiKey) { result = parseOpenAiToolResponse(it) }
         return result ?: throw AIProviderException("OpenRouter returned no action response.")
     }
 }
@@ -411,8 +461,8 @@ class OpenRouterProvider(
 class CustomOpenAIProvider(
     client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .callTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(35, TimeUnit.SECONDS)
         .build(),
 ) : ProviderHttpClient(client) {
     override val type = AIProviderType.CUSTOM_OPENAI
@@ -425,7 +475,7 @@ class CustomOpenAIProvider(
             .apply { secrets.customHeaders.forEach { (name, value) -> header(name, value) } }
             .get().build()
         var models: List<AIModel> = emptyList()
-        executeRequest(request) { models = openAiModels(it) }
+        executeRequest(request, secrets.apiKey) { models = openAiModels(it, parseVisionMeta = true) }
         return models
     }
 
@@ -450,7 +500,7 @@ class CustomOpenAIProvider(
             "${config.baseUrl.trimEnd('/')}/chat/completions",
         )
         var result: AIChatResponse? = null
-        executeRequest(httpRequest) { result = parseOpenAiToolResponse(it) }
+        executeRequest(httpRequest, secrets.apiKey) { result = parseOpenAiToolResponse(it) }
         return result ?: throw AIProviderException("The provider returned no action response.")
     }
 }

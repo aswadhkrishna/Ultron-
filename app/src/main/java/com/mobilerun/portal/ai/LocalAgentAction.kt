@@ -1,14 +1,36 @@
 package com.mobilerun.portal.ai
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 sealed class LocalAgentAction {
     data class Tap(val x: Int, val y: Int) : LocalAgentAction()
+    data class LongPress(val x: Int, val y: Int, val durationMs: Int = VirtualTouchGeometry.DEFAULT_LONG_PRESS_MS) :
+        LocalAgentAction()
     data class Swipe(val startX: Int, val startY: Int, val endX: Int, val endY: Int, val durationMs: Int) :
         LocalAgentAction()
+    data class Scroll(val direction: String) : LocalAgentAction()
     data class TypeText(val text: String, val clear: Boolean) : LocalAgentAction()
     data class PressKey(val key: String) : LocalAgentAction()
-    data class Finish(val summary: String) : LocalAgentAction()
+    data class OpenApp(val appQuery: String, val packageName: String? = null) : LocalAgentAction()
+    object Back : LocalAgentAction()
+    object Home : LocalAgentAction()
+    data class AskUser(val question: String) : LocalAgentAction()
+    data class Finish(val summary: String, val success: Boolean = true) : LocalAgentAction()
+
+    fun humanLabel(): String = when (this) {
+        is Tap -> "TAP ($x, $y)"
+        is LongPress -> "LONG_PRESS ($x, $y, ${durationMs}ms)"
+        is Swipe -> "SWIPE ($startX,$startY)->($endX,$endY)"
+        is Scroll -> "SCROLL $direction"
+        is TypeText -> "TYPE \"${text.take(24)}${if (text.length > 24) "…" else ""}\""
+        is PressKey -> "KEY $key"
+        is OpenApp -> "OPEN_APP ${packageName ?: appQuery}"
+        Back -> "BACK"
+        Home -> "HOME"
+        is AskUser -> "ASK_USER"
+        is Finish -> if (success) "FINISH" else "FINISH (failed)"
+    }
 }
 
 object LocalAgentActionParser {
@@ -18,15 +40,37 @@ object LocalAgentActionParser {
 
     fun parse(name: String, args: JSONObject, screenWidth: Int, screenHeight: Int): LocalAgentAction {
         require(screenWidth > 0 && screenHeight > 0) { "Screen dimensions are unavailable." }
-        return when (name) {
+        return when (name.lowercase()) {
             "tap" -> {
                 requireKeys(args, "x", "y")
                 val x = intArg(args, "x")
                 val y = intArg(args, "y")
-                require(x in 0 until screenWidth && y in 0 until screenHeight) {
-                    "Tap coordinates are outside the screen."
+                VirtualTouchGeometry.validatePoint(x, y, screenWidth, screenHeight)?.let {
+                    throw IllegalArgumentException(it)
                 }
                 LocalAgentAction.Tap(x, y)
+            }
+
+            "long_press" -> {
+                val allowed = setOf("x", "y", "durationMs")
+                val keys = args.keys().asSequence().toSet()
+                require("x" in keys && "y" in keys && keys.all { it in allowed }) {
+                    "Action arguments do not match the supported schema."
+                }
+                val x = intArg(args, "x")
+                val y = intArg(args, "y")
+                val duration = if (args.has("durationMs")) {
+                    intArg(args, "durationMs")
+                } else {
+                    VirtualTouchGeometry.DEFAULT_LONG_PRESS_MS
+                }
+                VirtualTouchGeometry.validatePoint(x, y, screenWidth, screenHeight)?.let {
+                    throw IllegalArgumentException(it)
+                }
+                require(duration in VirtualTouchGeometry.MIN_LONG_PRESS_MS..VirtualTouchGeometry.MAX_LONG_PRESS_MS) {
+                    "Long press duration must be ${VirtualTouchGeometry.MIN_LONG_PRESS_MS}-${VirtualTouchGeometry.MAX_LONG_PRESS_MS}ms."
+                }
+                LocalAgentAction.LongPress(x, y, duration)
             }
 
             "swipe" -> {
@@ -36,14 +80,26 @@ object LocalAgentActionParser {
                 val endX = intArg(args, "endX")
                 val endY = intArg(args, "endY")
                 val duration = intArg(args, "durationMs")
-                require(
-                    startX in 0 until screenWidth && endX in 0 until screenWidth &&
-                        startY in 0 until screenHeight && endY in 0 until screenHeight,
-                ) { "Swipe coordinates are outside the screen." }
+                VirtualTouchGeometry.validatePoint(startX, startY, screenWidth, screenHeight)?.let {
+                    throw IllegalArgumentException(it)
+                }
+                VirtualTouchGeometry.validatePoint(endX, endY, screenWidth, screenHeight)?.let {
+                    throw IllegalArgumentException(it)
+                }
                 require(duration in MIN_SWIPE_DURATION_MS..MAX_SWIPE_DURATION_MS) {
                     "Swipe duration is outside the allowed range."
                 }
                 LocalAgentAction.Swipe(startX, startY, endX, endY, duration)
+            }
+
+            "scroll" -> {
+                requireKeys(args, "direction")
+                val direction = (args.opt("direction") as? String)?.trim()?.uppercase()
+                    ?: throw IllegalArgumentException("Direction must be a string.")
+                require(direction in ALLOWED_SCROLL_DIRECTIONS) {
+                    "Direction must be UP, DOWN, LEFT, or RIGHT."
+                }
+                LocalAgentAction.Scroll(direction)
             }
 
             "type_text" -> {
@@ -66,15 +122,59 @@ object LocalAgentActionParser {
                 LocalAgentAction.PressKey(key)
             }
 
+            "back" -> {
+                require(args.length() == 0) { "Action 'back' takes no arguments." }
+                LocalAgentAction.Back
+            }
+
+            "home" -> {
+                require(args.length() == 0) { "Action 'home' takes no arguments." }
+                LocalAgentAction.Home
+            }
+
+            "open_app" -> {
+                val keys = args.keys().asSequence().toSet()
+                val allowed = setOf("packageName", "appName")
+                require(keys.isNotEmpty() && keys.all { it in allowed }) {
+                    "open_app requires 'packageName' and/or 'appName'."
+                }
+                val pkg = (args.opt("packageName") as? String)?.trim()?.takeIf(String::isNotBlank)
+                val appName = (args.opt("appName") as? String)?.trim()?.takeIf(String::isNotBlank)
+                require(pkg != null || appName != null) {
+                    "open_app requires a non-blank packageName or appName."
+                }
+                LocalAgentAction.OpenApp(appQuery = appName ?: pkg!!, packageName = pkg)
+            }
+
+            "ask_user" -> {
+                requireKeys(args, "question")
+                val question = (args.opt("question") as? String)?.trim()
+                    ?: throw IllegalArgumentException("Question must be a string.")
+                require(question.isNotBlank() && question.length <= 500) {
+                    "Question must be 1-500 characters."
+                }
+                LocalAgentAction.AskUser(question)
+            }
+
             "finish" -> {
-                requireKeys(args, "summary")
+                val keys = args.keys().asSequence().toSet()
+                val allowed = setOf("summary", "success")
+                require("summary" in keys && keys.all { it in allowed }) {
+                    "Action arguments do not match the supported schema."
+                }
                 val summary = (args.opt("summary") as? String)?.trim()
                     ?: throw IllegalArgumentException("Summary must be a string.")
                 require(summary.length <= 1_000) { "Completion summary is too long." }
-                LocalAgentAction.Finish(summary)
+                val success = if (args.has("success")) {
+                    args.opt("success") as? Boolean
+                        ?: throw IllegalArgumentException("The success argument must be a boolean.")
+                } else {
+                    true
+                }
+                LocalAgentAction.Finish(summary, success)
             }
 
-            else -> throw IllegalArgumentException("Unsupported local agent action.")
+            else -> throw IllegalArgumentException("Unsupported local agent action: $name")
         }
     }
 
@@ -95,10 +195,24 @@ object LocalAgentActionParser {
     }
 
     private val ALLOWED_KEYS = setOf("BACK", "HOME", "RECENTS", "ENTER", "TAB", "DELETE")
+    private val ALLOWED_SCROLL_DIRECTIONS = setOf("UP", "DOWN", "LEFT", "RIGHT")
 }
 
 object LocalAgentTools {
     val definitions = listOf(
+        AIToolDefinition(
+            name = "open_app",
+            description = "Launch an installed Android app directly by packageName (preferred) or appName (e.g., Instagram, Settings, YouTube). Always prefer open_app over hunting in the app drawer.",
+            parameters = JSONObject()
+                .put("type", "object")
+                .put(
+                    "properties",
+                    JSONObject()
+                        .put("packageName", JSONObject().put("type", "string").put("description", "Android package name, e.g. com.instagram.android"))
+                        .put("appName", JSONObject().put("type", "string").put("description", "Human-readable app name, e.g. Instagram")),
+                )
+                .put("additionalProperties", false),
+        ),
         AIToolDefinition(
             name = "tap",
             description = "Tap a screen coordinate. Coordinates must be within the current screen.",
@@ -107,7 +221,19 @@ object LocalAgentTools {
                 .put("properties", JSONObject()
                     .put("x", JSONObject().put("type", "integer"))
                     .put("y", JSONObject().put("type", "integer")))
-                .put("required", org.json.JSONArray().put("x").put("y"))
+                .put("required", JSONArray().put("x").put("y"))
+                .put("additionalProperties", false),
+        ),
+        AIToolDefinition(
+            name = "long_press",
+            description = "Press and hold at a screen coordinate. durationMs must be 300-2000.",
+            parameters = JSONObject()
+                .put("type", "object")
+                .put("properties", JSONObject()
+                    .put("x", JSONObject().put("type", "integer"))
+                    .put("y", JSONObject().put("type", "integer"))
+                    .put("durationMs", JSONObject().put("type", "integer")))
+                .put("required", JSONArray().put("x").put("y"))
                 .put("additionalProperties", false),
         ),
         AIToolDefinition(
@@ -121,8 +247,26 @@ object LocalAgentTools {
                     .put("endX", JSONObject().put("type", "integer"))
                     .put("endY", JSONObject().put("type", "integer"))
                     .put("durationMs", JSONObject().put("type", "integer")))
-                .put("required", org.json.JSONArray()
+                .put("required", JSONArray()
                     .put("startX").put("startY").put("endX").put("endY").put("durationMs"))
+                .put("additionalProperties", false),
+        ),
+        AIToolDefinition(
+            name = "scroll",
+            description = "Scroll the current screen in a direction: UP, DOWN, LEFT, or RIGHT.",
+            parameters = JSONObject()
+                .put("type", "object")
+                .put(
+                    "properties",
+                    JSONObject().put(
+                        "direction",
+                        JSONObject().put("type", "string").put(
+                            "enum",
+                            JSONArray().put("UP").put("DOWN").put("LEFT").put("RIGHT"),
+                        ),
+                    ),
+                )
+                .put("required", JSONArray().put("direction"))
                 .put("additionalProperties", false),
         ),
         AIToolDefinition(
@@ -137,7 +281,7 @@ object LocalAgentTools {
                             .put("maxLength", LocalAgentActionParser.MAX_TEXT_LENGTH),
                     )
                     .put("clear", JSONObject().put("type", "boolean")))
-                .put("required", org.json.JSONArray().put("text").put("clear"))
+                .put("required", JSONArray().put("text").put("clear"))
                 .put("additionalProperties", false),
         ),
         AIToolDefinition(
@@ -149,20 +293,47 @@ object LocalAgentTools {
                     "key",
                     JSONObject().put("type", "string").put(
                         "enum",
-                        org.json.JSONArray().put("BACK").put("HOME").put("RECENTS")
+                        JSONArray().put("BACK").put("HOME").put("RECENTS")
                             .put("ENTER").put("TAB").put("DELETE"),
                     ),
                 ))
-                .put("required", org.json.JSONArray().put("key"))
+                .put("required", JSONArray().put("key"))
+                .put("additionalProperties", false),
+        ),
+        AIToolDefinition(
+            name = "back",
+            description = "Navigate back using Android's global Back action.",
+            parameters = JSONObject()
+                .put("type", "object")
+                .put("properties", JSONObject())
+                .put("additionalProperties", false),
+        ),
+        AIToolDefinition(
+            name = "home",
+            description = "Return to the Android Home screen.",
+            parameters = JSONObject()
+                .put("type", "object")
+                .put("properties", JSONObject())
+                .put("additionalProperties", false),
+        ),
+        AIToolDefinition(
+            name = "ask_user",
+            description = "Pause and ask the user for clarification or confirmation before continuing.",
+            parameters = JSONObject()
+                .put("type", "object")
+                .put("properties", JSONObject().put("question", JSONObject().put("type", "string")))
+                .put("required", JSONArray().put("question"))
                 .put("additionalProperties", false),
         ),
         AIToolDefinition(
             name = "finish",
-            description = "Finish the task only when its goal has been achieved or cannot be achieved.",
+            description = "Finish the task only after verifying its goal is achieved, or report clearly why it cannot be completed.",
             parameters = JSONObject()
                 .put("type", "object")
-                .put("properties", JSONObject().put("summary", JSONObject().put("type", "string")))
-                .put("required", org.json.JSONArray().put("summary"))
+                .put("properties", JSONObject()
+                    .put("summary", JSONObject().put("type", "string"))
+                    .put("success", JSONObject().put("type", "boolean")))
+                .put("required", JSONArray().put("summary"))
                 .put("additionalProperties", false),
         ),
     )

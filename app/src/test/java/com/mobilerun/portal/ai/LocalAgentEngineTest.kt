@@ -10,6 +10,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,77 +18,250 @@ import org.junit.Test
 class LocalAgentEngineTest {
     private val config = AIProviderManager.newProvider(
         AIProviderType.OPENROUTER,
-        modelId = "test/tool-model",
+        modelId = "openai/gpt-4o",
     )
     private val secrets = AIProviderSecrets("private-key")
-    private val observation = LocalAgentObservation("""{"elements":[]}""", "screen", 200, 400)
+    private val launcherContext = ScreenContext(
+        packageName = "com.android.launcher3",
+        appName = "Home",
+        activityName = "Launcher",
+        screenWidth = 1080,
+        screenHeight = 2400,
+        keyboardVisible = false,
+        elements = emptyList(),
+        extractedTexts = emptyList(),
+        containsSensitiveContent = false,
+        captureSource = CaptureSource.MEDIA_PROJECTION,
+    )
+    private val instagramContext = launcherContext.copy(
+        packageName = "com.instagram.android",
+        appName = "Instagram",
+        activityName = "MainActivity",
+    )
+    private val observationLauncher = LocalAgentObservation(
+        accessibilityJson = launcherContext.formatForPrompt(),
+        screenshotJpegBase64 = "screen-b64",
+        screenWidth = 1080,
+        screenHeight = 2400,
+        screenContext = launcherContext,
+        installedApps = listOf(
+            InstalledApp("com.instagram.android", "Instagram"),
+            InstalledApp("com.android.settings", "Settings"),
+        ),
+    )
+    private val observationInstagram = observationLauncher.copy(
+        accessibilityJson = instagramContext.formatForPrompt(),
+        screenContext = instagramContext,
+    )
 
     @Test
-    fun completesFromSelectedProviderToolCallWithoutExecutingFinishAsDeviceAction() = runBlocking {
+    fun openInstagramAcceptanceFlowLaunchesAndVerifiesForeground() = runBlocking {
         val device = mockk<LocalAgentDeviceControl>()
-        every { device.observe() } returns observation
+        every { device.observe(any()) } returnsMany listOf(
+            observationLauncher,
+            observationInstagram,
+            observationInstagram,
+        )
+        every {
+            device.executeWithOutcome(LocalAgentAction.OpenApp("Instagram", "com.instagram.android"))
+        } returns ActionExecutionOutcome(true, "Opened Instagram (com.instagram.android) and verified it is in the foreground.")
+
+        var turn = 0
         val provider = FakeProvider {
-            AIChatResponse(
-                text = null,
-                toolCalls = listOf(AIToolCall("finish", JSONObject("""{"summary":"Done"}"""))),
-            )
+            turn++
+            if (turn == 1) {
+                AIChatResponse(
+                    text = null,
+                    toolCalls = listOf(
+                        AIToolCall("open_app", JSONObject("""{"appName":"Instagram","packageName":"com.instagram.android"}""")),
+                    ),
+                )
+            } else {
+                AIChatResponse(
+                    text = null,
+                    toolCalls = listOf(AIToolCall("finish", JSONObject("""{"summary":"Instagram is now open in the foreground.","success":true}"""))),
+                )
+            }
         }
 
-        val summary = LocalAgentEngine(provider, device).run("task", "Open the app", config, secrets) {}
+        val (summary, history) = LocalAgentEngine(provider, device, settleDelayMs = 0L)
+            .runWithHistory("t1", "Open Instagram", config, secrets) {}
 
-        assertEquals("Done", summary)
-        verify(exactly = 0) { device.execute(any()) }
-        assertEquals(config.type, provider.lastConfig?.type)
-        assertEquals(secrets, provider.lastSecrets)
+        assertEquals("Instagram is now open in the foreground.", summary)
+        assertEquals(2, history.size)
+        assertTrue(history.first().verified)
+        assertEquals("com.instagram.android", history.first().screenPackage)
     }
 
     @Test
-    fun rejectsUnsupportedActionInsteadOfCallingDeviceControl() = runBlocking {
+    fun openInstagramReportsAccuratelyWhenNotInstalled() = runBlocking {
         val device = mockk<LocalAgentDeviceControl>()
-        every { device.observe() } returns observation
+        every { device.observe(any()) } returns observationLauncher
+        every { device.executeWithOutcome(any()) } returns ActionExecutionOutcome(
+            success = false,
+            message = "'Instagram' is not installed on this device.",
+            targetAppNotInstalled = true,
+        )
         val provider = FakeProvider {
             AIChatResponse(
                 text = null,
-                toolCalls = listOf(AIToolCall("delete_data", JSONObject())),
+                toolCalls = listOf(AIToolCall("open_app", JSONObject("""{"appName":"Instagram"}"""))),
             )
         }
 
         val error = assertThrows(AIProviderException::class.java) {
-            runBlocking { LocalAgentEngine(provider, device).run("task", "Clean up", config, secrets) {} }
+            runBlocking {
+                LocalAgentEngine(provider, device, settleDelayMs = 0L)
+                    .run("t2", "Open Instagram", config, secrets) {}
+            }
         }
-
-        assertTrue(error.message.orEmpty().contains("invalid action"))
-        verify(exactly = 0) { device.execute(any()) }
+        assertTrue(error.message.orEmpty().contains("not installed", ignoreCase = true))
     }
 
     @Test
-    fun enforcesStepLimitAndPropagatesCancellation() = runBlocking {
+    fun completesMultiStepSettingsScrollHomeFlow() = runBlocking {
+        val settingsCtx = launcherContext.copy(packageName = "com.android.settings", appName = "Settings")
+        val settingsObs = observationLauncher.copy(screenContext = settingsCtx)
         val device = mockk<LocalAgentDeviceControl>()
-        every { device.observe() } returns observation
-        every { device.execute(any()) } returns "Action completed."
-        val tapProvider = FakeProvider {
-            AIChatResponse(
-                text = null,
-                toolCalls = listOf(AIToolCall("tap", JSONObject("""{"x":1,"y":1}"""))),
-            )
+        every { device.observe(any()) } returnsMany listOf(
+            observationLauncher,
+            settingsObs,
+            settingsObs,
+            settingsObs.copy(screenContext = settingsCtx.copy(extractedTexts = listOf("Battery"))),
+            settingsObs,
+            observationLauncher,
+            observationLauncher,
+        )
+        every { device.executeWithOutcome(any()) } returns ActionExecutionOutcome(true, "Action confirmed.")
+
+        val actions = listOf(
+            AIToolCall("open_app", JSONObject("""{"appName":"Settings"}""")),
+            AIToolCall("scroll", JSONObject("""{"direction":"DOWN"}""")),
+            AIToolCall("home", JSONObject()),
+            AIToolCall("finish", JSONObject("""{"summary":"Opened Settings, scrolled, and returned Home."}""")),
+        )
+        var i = 0
+        val provider = FakeProvider { AIChatResponse(null, listOf(actions[i++])) }
+
+        val (summary, history) = LocalAgentEngine(provider, device, settleDelayMs = 0L)
+            .runWithHistory("t3", "Open Settings, scroll, and go home", config, secrets) {}
+
+        assertTrue(summary.contains("Settings"))
+        assertEquals(4, history.size)
+        verify(exactly = 3) { device.executeWithOutcome(any()) }
+    }
+
+    @Test
+    fun pausesForConfirmationOnConsequentialPayButton() = runBlocking {
+        val payScreen = launcherContext.copy(
+            elements = listOf(
+                UIElementSummary(
+                    index = 1,
+                    className = "Button",
+                    text = "Pay Now",
+                    contentDescription = "",
+                    resourceId = "btn_pay",
+                    left = 100,
+                    top = 500,
+                    right = 500,
+                    bottom = 600,
+                    clickable = true,
+                ),
+            ),
+        )
+        val device = mockk<LocalAgentDeviceControl>()
+        every { device.observe(any()) } returns observationLauncher.copy(screenContext = payScreen)
+        val provider = FakeProvider {
+            AIChatResponse(null, listOf(AIToolCall("tap", JSONObject("""{"x":300,"y":550}"""))))
         }
 
-        val limitError = assertThrows(AIProviderException::class.java) {
-            runBlocking { LocalAgentEngine(tapProvider, device, maxSteps = 2).run("id", "task", config, secrets) {} }
+        var asked = false
+        val error = assertThrows(AIProviderException::class.java) {
+            runBlocking {
+                LocalAgentEngine(
+                    provider = provider,
+                    deviceControl = device,
+                    settleDelayMs = 0L,
+                    confirmationHandler = { _, _ ->
+                        asked = true
+                        false
+                    },
+                ).run("pay", "Buy it", config, secrets) {}
+            }
         }
-        assertTrue(limitError.message.orEmpty().contains("2-step limit"))
-        verify(exactly = 2) { device.execute(any()) }
+        assertTrue(asked)
+        assertTrue(error.message.orEmpty().contains("confirmation", ignoreCase = true))
+        verify(exactly = 0) { device.executeWithOutcome(any()) }
+    }
 
+    @Test
+    fun fallsBackToTextOnlyWhenModelRejectsImagePayload() = runBlocking {
+        val device = mockk<LocalAgentDeviceControl>()
+        every { device.observe(any()) } returns observationLauncher
+        val seenIncludeImage = mutableListOf<Boolean>()
+        val provider = object : AIProvider {
+            override val type = AIProviderType.OPENROUTER
+            override suspend fun listModels(config: AIProviderConfig, secrets: AIProviderSecrets) = emptyList<AIModel>()
+            override suspend fun testConnection(config: AIProviderConfig, secrets: AIProviderSecrets) =
+                AIConnectionResult.Success("ok")
+
+            override suspend fun completeWithTools(
+                config: AIProviderConfig,
+                secrets: AIProviderSecrets,
+                request: AIChatRequest,
+            ): AIChatResponse {
+                seenIncludeImage += request.includeImage
+                if (request.includeImage) throw VisionUnsupportedException()
+                return AIChatResponse(null, listOf(AIToolCall("finish", JSONObject("""{"summary":"Done text-only"}"""))))
+            }
+        }
+
+        val summary = LocalAgentEngine(provider, device, settleDelayMs = 0L)
+            .run("txt", "Finish", config, secrets) {}
+
+        assertEquals("Done text-only", summary)
+        assertEquals(listOf(true, false), seenIncludeImage)
+    }
+
+    @Test
+    fun rejectsUnsupportedActionPreventsInfiniteLoopsAndPropagatesCancel() = runBlocking {
+        val device = mockk<LocalAgentDeviceControl>()
+        every { device.observe(any()) } returns observationLauncher
+        every { device.executeWithOutcome(any()) } returns ActionExecutionOutcome(true, "Tapped.")
+
+        val badProvider = FakeProvider {
+            AIChatResponse(null, listOf(AIToolCall("delete_data", JSONObject())))
+        }
+        val badError = assertThrows(AIProviderException::class.java) {
+            runBlocking { LocalAgentEngine(badProvider, device, settleDelayMs = 0L).run("bad", "Clean", config, secrets) {} }
+        }
+        assertTrue(badError.message.orEmpty().contains("invalid action"))
+        verify(exactly = 0) { device.executeWithOutcome(any()) }
+
+        // Repeated identical action with unchanged screen stops before step limit
+        val repeatProvider = FakeProvider {
+            AIChatResponse(null, listOf(AIToolCall("tap", JSONObject("""{"x":10,"y":10}"""))))
+        }
+        val loopError = assertThrows(AIProviderException::class.java) {
+            runBlocking {
+                LocalAgentEngine(repeatProvider, device, maxSteps = 10, maxRepeatedActions = 3, settleDelayMs = 0L)
+                    .run("loop", "Tap", config, secrets) {}
+            }
+        }
+        assertTrue(loopError.message.orEmpty().contains("infinite loop", ignoreCase = true))
+
+        // Cancellation propagation
         val enteredProvider = CompletableDeferred<Unit>()
         val waitingProvider = FakeProvider {
             enteredProvider.complete(Unit)
             awaitCancellation()
         }
         val job = async {
-            LocalAgentEngine(waitingProvider, device).run("id", "task", config, secrets) {}
+            LocalAgentEngine(waitingProvider, device, settleDelayMs = 0L).run("id", "task", config, secrets) {}
         }
         enteredProvider.await()
         job.cancelAndJoin()
+        assertFalse(job.isActive)
         assertTrue(job.isCancelled)
     }
 
@@ -95,27 +269,16 @@ class LocalAgentEngineTest {
         private val response: suspend () -> AIChatResponse,
     ) : AIProvider {
         override val type = AIProviderType.OPENROUTER
-        var lastConfig: AIProviderConfig? = null
-        var lastSecrets: AIProviderSecrets? = null
 
-        override suspend fun listModels(
-            config: AIProviderConfig,
-            secrets: AIProviderSecrets,
-        ): List<AIModel> = emptyList()
+        override suspend fun listModels(config: AIProviderConfig, secrets: AIProviderSecrets): List<AIModel> = emptyList()
 
-        override suspend fun testConnection(
-            config: AIProviderConfig,
-            secrets: AIProviderSecrets,
-        ): AIConnectionResult = AIConnectionResult.Success("test")
+        override suspend fun testConnection(config: AIProviderConfig, secrets: AIProviderSecrets): AIConnectionResult =
+            AIConnectionResult.Success("test")
 
         override suspend fun completeWithTools(
             config: AIProviderConfig,
             secrets: AIProviderSecrets,
             request: AIChatRequest,
-        ): AIChatResponse {
-            lastConfig = config
-            lastSecrets = secrets
-            return response()
-        }
+        ): AIChatResponse = response()
     }
 }

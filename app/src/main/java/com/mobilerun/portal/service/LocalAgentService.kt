@@ -14,15 +14,17 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.MutableLiveData
 import com.mobilerun.portal.R
-import com.mobilerun.portal.ai.AIProviderManager
 import com.mobilerun.portal.ai.AIConnectionTester
-import com.mobilerun.portal.ai.LocalAgentExecutionPolicy
+import com.mobilerun.portal.ai.AIProviderManager
+import com.mobilerun.portal.ai.ExecutionStepRecord
 import com.mobilerun.portal.ai.LocalAgentDeviceControl
 import com.mobilerun.portal.ai.LocalAgentEngine
+import com.mobilerun.portal.ai.LocalAgentExecutionPolicy
 import com.mobilerun.portal.ai.LocalAgentRunState
 import com.mobilerun.portal.config.ConfigManager
 import com.mobilerun.portal.ui.LocalAgentActivity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +33,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -63,6 +66,8 @@ class LocalAgentService : Service() {
     }
 
     override fun onDestroy() {
+        pendingConfirmation?.complete(false)
+        pendingConfirmation = null
         runJob?.cancel()
         serviceScope.cancel()
         isRunning.set(false)
@@ -76,6 +81,7 @@ class LocalAgentService : Service() {
         enterForeground()
         val taskId = UUID.randomUUID().toString()
         cancelRequested = false
+        pendingConfirmation = null
 
         val prompt = intent.getStringExtra(EXTRA_PROMPT)?.trim().orEmpty()
         val providerId = intent.getStringExtra(EXTRA_PROVIDER_ID).orEmpty()
@@ -104,12 +110,14 @@ class LocalAgentService : Service() {
         }
 
         isRunning.set(true)
+        var latestHistory: List<ExecutionStepRecord> = emptyList()
+        var latestStep = 0
         publish(
             LocalAgentRunState.Running(
-                taskId,
-                0,
-                LocalAgentEngine.DEFAULT_MAX_STEPS,
-                getString(R.string.local_agent_starting),
+                taskId = taskId,
+                step = 0,
+                maxSteps = LocalAgentEngine.DEFAULT_MAX_STEPS,
+                message = getString(R.string.local_agent_starting),
             ),
         )
         runJob = serviceScope.launch {
@@ -119,27 +127,54 @@ class LocalAgentService : Service() {
                 val engine = LocalAgentEngine(
                     provider = AIConnectionTester(providerManager).providerFor(config.type),
                     deviceControl = LocalAgentDeviceControl(accessibilityService),
+                    confirmationHandler = { actionLabel, reason ->
+                        val deferred = CompletableDeferred<Boolean>()
+                        pendingConfirmation = deferred
+                        publish(
+                            LocalAgentRunState.AwaitingConfirmation(
+                                taskId = taskId,
+                                step = latestStep,
+                                maxSteps = LocalAgentEngine.DEFAULT_MAX_STEPS,
+                                actionLabel = actionLabel,
+                                reason = reason,
+                                history = latestHistory,
+                            ),
+                        )
+                        try {
+                            withTimeoutOrNull(CONFIRMATION_TIMEOUT_MS) { deferred.await() } ?: false
+                        } finally {
+                            pendingConfirmation = null
+                        }
+                    },
                 )
-                val summary = withTimeout(TASK_TIMEOUT_MS) {
-                    engine.run(taskId, prompt, config, secrets) { progress -> publish(progress) }
+                val (summary, history) = withTimeout(TASK_TIMEOUT_MS) {
+                    engine.runWithHistory(taskId, prompt, config, secrets) { progress ->
+                        latestStep = progress.step
+                        latestHistory = progress.history
+                        publish(progress)
+                    }
                 }
-                publish(LocalAgentRunState.Completed(taskId, summary))
+                latestHistory = history
+                publish(LocalAgentRunState.Completed(taskId, summary, history))
             } catch (exception: TimeoutCancellationException) {
-                publish(LocalAgentRunState.Failed(taskId, getString(R.string.local_agent_timed_out)))
+                publish(LocalAgentRunState.Failed(taskId, getString(R.string.local_agent_timed_out), latestHistory))
             } catch (exception: CancellationException) {
                 if (cancelRequested) {
-                    publish(LocalAgentRunState.Cancelled(taskId))
+                    publish(LocalAgentRunState.Cancelled(taskId, latestHistory))
                 } else {
-                    publish(LocalAgentRunState.Failed(taskId, getString(R.string.local_agent_interrupted)))
+                    publish(LocalAgentRunState.Failed(taskId, getString(R.string.local_agent_interrupted), latestHistory))
                 }
             } catch (exception: Exception) {
                 publish(
                     LocalAgentRunState.Failed(
-                        taskId,
-                        exception.message ?: getString(R.string.local_agent_failed),
+                        taskId = taskId,
+                        message = exception.message ?: getString(R.string.local_agent_failed),
+                        history = latestHistory,
                     ),
                 )
             } finally {
+                pendingConfirmation?.complete(false)
+                pendingConfirmation = null
                 isRunning.set(false)
                 runJob = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -149,6 +184,8 @@ class LocalAgentService : Service() {
     }
 
     private fun cancelRun() {
+        pendingConfirmation?.complete(false)
+        pendingConfirmation = null
         val job = runJob ?: return
         if (!job.isActive) return
         cancelRequested = true
@@ -190,6 +227,7 @@ class LocalAgentService : Service() {
                 state.step,
                 state.maxSteps,
             )
+            is LocalAgentRunState.AwaitingConfirmation -> getString(R.string.ultron_confirmation_required)
             is LocalAgentRunState.Completed -> getString(R.string.local_agent_notification_done)
             is LocalAgentRunState.Failed -> getString(R.string.local_agent_notification_failed)
             is LocalAgentRunState.Cancelled -> getString(R.string.local_agent_notification_cancelled)
@@ -206,10 +244,10 @@ class LocalAgentService : Service() {
             .setContentTitle(getString(R.string.local_agent_notification_title))
             .setContentText(text)
             .setContentIntent(openIntent)
-            .setOngoing(state is LocalAgentRunState.Running)
+            .setOngoing(state is LocalAgentRunState.Running || state is LocalAgentRunState.AwaitingConfirmation)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-        if (state is LocalAgentRunState.Running) {
+        if (state is LocalAgentRunState.Running || state is LocalAgentRunState.AwaitingConfirmation) {
             val cancelIntent = PendingIntent.getService(
                 this,
                 CANCEL_REQUEST_CODE,
@@ -241,10 +279,17 @@ class LocalAgentService : Service() {
         private const val CANCEL_REQUEST_CODE = 4101
         private const val MAX_PROMPT_LENGTH = 4_000
         private const val TASK_TIMEOUT_MS = 15 * 60 * 1_000L
+        private const val CONFIRMATION_TIMEOUT_MS = 60_000L
         private val isRunning = AtomicBoolean(false)
+        @Volatile
+        private var pendingConfirmation: CompletableDeferred<Boolean>? = null
         val runState = MutableLiveData<LocalAgentRunState>(LocalAgentRunState.Idle)
 
         fun isRunning(): Boolean = isRunning.get()
+
+        fun resolveConfirmation(approved: Boolean) {
+            pendingConfirmation?.complete(approved)
+        }
 
         fun start(context: Context, prompt: String, providerId: String) {
             val intent = Intent(context, LocalAgentService::class.java)
@@ -255,6 +300,7 @@ class LocalAgentService : Service() {
         }
 
         fun cancel(context: Context) {
+            pendingConfirmation?.complete(false)
             context.startService(Intent(context, LocalAgentService::class.java).setAction(ACTION_CANCEL))
         }
     }

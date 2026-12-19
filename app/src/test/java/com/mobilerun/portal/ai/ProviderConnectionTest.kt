@@ -253,6 +253,56 @@ class ProviderConnectionTest {
         assertTrue((failed as AIConnectionResult.Failure).message.contains("Could not reach"))
     }
 
+    @Test
+    fun textOnlyRequestOmitsImageAndVisionErrorSurfacesClearMessage() {
+        var userContentIsString = false
+        val textServer = server { request ->
+            val requestBody = JSONObject(request.body.readUtf8())
+            val userContent = requestBody.getJSONArray("messages").getJSONObject(1).get("content")
+            userContentIsString = userContent is String
+            jsonResponse(
+                200,
+                """{"choices":[{"message":{"tool_calls":[{"id":"call-1","type":"function","function":{"name":"open_app","arguments":"{\"appName\":\"Instagram\"}"}}]}}]}""",
+            )
+        }
+        try {
+            val response = runBlocking {
+                CustomOpenAIProvider().completeWithTools(
+                    config(textServer),
+                    AIProviderSecrets("private-key"),
+                    AIChatRequest("Open Instagram", "", LocalAgentTools.definitions, includeImage = false),
+                )
+            }
+            assertTrue(userContentIsString)
+            assertEquals("open_app", response.toolCalls.single().name)
+        } finally {
+            textServer.shutdown()
+        }
+
+        val rejectServer = server {
+            jsonResponse(400, """{"error":{"message":"Model does not support image input"}}""")
+        }
+        try {
+            var caught: Throwable? = null
+            try {
+                runBlocking {
+                    CustomOpenAIProvider().completeWithTools(
+                        config(rejectServer),
+                        AIProviderSecrets("secret-do-not-leak"),
+                        AIChatRequest("Open Instagram", "b64", LocalAgentTools.definitions, includeImage = true),
+                    )
+                }
+            } catch (e: Throwable) {
+                caught = e
+            }
+            assertTrue(caught is VisionUnsupportedException)
+            assertTrue(caught?.message.orEmpty().contains("vision-capable", ignoreCase = true))
+            assertFalse(caught?.message.orEmpty().contains("secret-do-not-leak"))
+        } finally {
+            rejectServer.shutdown()
+        }
+    }
+
     private fun config(server: MockWebServer) = AIProviderManager.newProvider(
         AIProviderType.CUSTOM_OPENAI,
         baseUrl = "http://127.0.0.1:${server.port}/v1",

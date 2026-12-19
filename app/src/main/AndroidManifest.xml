@@ -112,6 +112,12 @@
             android:foregroundServiceType="dataSync" />
 
         <service
+            android:name=".service.UltronCaptureService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <service
             android:name=".service.LocalServerForegroundService"
             android:enabled="true"
             android:exported="false"
